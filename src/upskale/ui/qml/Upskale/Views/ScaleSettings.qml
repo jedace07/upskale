@@ -6,7 +6,6 @@ import Upskale
 ColumnLayout {
     id: root
     required property AppController controller
-    readonly property var presets: [25, 50, 75, 100, 150, 200, 300, 400]
     spacing: Tokens.largeSpacing
 
     SectionHeading {
@@ -15,13 +14,12 @@ ColumnLayout {
     ComboBox {
         objectName: "scalePresets"
         Layout.fillWidth: true
-        model: [qsTr("0.25× · 25%"), qsTr("0.5× · 50%"), qsTr("0.75× · 75%"), qsTr("1× · 100%"),
-            qsTr("1.5× · 150%"), qsTr("2× · 200%"), qsTr("3× · 300%"), qsTr("4× · 400%")]
-        currentIndex: root.presets.indexOf(Math.round(root.controller.outputScale * 100))
+        model: ScaleChoices.presetNames
+        currentIndex: ScaleChoices.presetIndex(root.controller.outputScale)
         displayText: currentIndex >= 0 ? currentText : qsTr("Custom size")
         enabled: root.controller.canEdit
         Accessible.name: qsTr("Output size preset")
-        onActivated: root.controller.outputScale = root.presets[currentIndex] / 100
+        onActivated: root.controller.outputScale = ScaleChoices.percents[currentIndex] / 100
     }
     RowLayout {
         Layout.fillWidth: true
@@ -43,13 +41,7 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: {
-            if (root.controller.outputScale < 1)
-                return qsTr("Downscale with high-quality resizing. No GPU required.");
-            if (root.controller.outputScale === 1)
-                return qsTr("Keep original dimensions. No enhancement applied.");
-            return qsTr("Enhance and resize to the selected size. 100% is the original size.");
-        }
+        text: ScaleChoices.describe(root.controller.outputScale)
         color: palette.placeholderText
         font: Tokens.smallFont
         wrapMode: Text.WordWrap

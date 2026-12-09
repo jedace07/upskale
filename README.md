@@ -156,15 +156,22 @@ the same stream, so event lines carry a prefix and all other output goes to the
 diagnostics panel. Both sides share the pydantic models in `core/events.py`.
 
 In `ui/qml/`, the `Upskale.Views` module in `Upskale/Views/` holds the views
-every window shares: the workspace, comparison, queue, settings, status,
-diagnostics and file pickers. They use plain Qt Quick Controls and `palette`,
-never Kirigami, and take spacing and status colors from the `Tokens` singleton.
-`AppActions` defines every command once, with its text, icon and enabled state.
+every window shares: the comparison, queue, status, diagnostics, drop area and
+file pickers, plus the plain shell's workspace and settings. They use plain Qt
+Quick Controls and `palette`, never Kirigami, and take spacing and status colors
+from the `Tokens` singleton. `AppActions` defines every command once, with its
+text, icon and enabled state, and `ScaleChoices` holds the size and tiling
+choices every settings layout offers.
 
 A shell in `ui/qml/shells/` builds the window around those views, and
 `ui/shell.py` chooses it at startup. `Kirigami.qml` is a Kirigami
-`ApplicationWindow` with page actions in the toolbar, an overlay drawer for
-settings in narrow windows and a Kirigami dialog for diagnostics. It binds
+`ApplicationWindow` laid out like other KDE apps, with its own views in
+`shells/kde/`: panes edge to edge with separators instead of boxes, the image
+on the view background, a `PlaceholderMessage` before any image is added, and
+settings as a `FormLayout` beside the content or, in narrow windows, in an
+overlay drawer. Page actions sit in the toolbar, diagnostics in its overflow
+menu and in a Kirigami dialog. KDE's style draws controls with a widget style
+such as Breeze, so this shell runs in a `QApplication`. It binds
 `Tokens` to `Kirigami.Units` and `Kirigami.Theme`, and maps the window palette
 onto the Kirigami color scheme. It is chosen only when Kirigami was built for the
 Qt the process runs on, as in the Flatpak; Kirigami found through

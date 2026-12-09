@@ -16,9 +16,6 @@ ColumnLayout {
             text: qsTr("Images · %1").arg(root.controller.queueCount)
         }
         ToolButton {
-            action: root.actions.addFolder
-        }
-        ToolButton {
             action: root.actions.removeSelected
             display: AbstractButton.IconOnly
             ToolTip.text: text

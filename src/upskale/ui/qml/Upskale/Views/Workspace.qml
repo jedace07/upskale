@@ -18,11 +18,14 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: Tokens.largeSpacing * 2
-            ComparisonView {
+            Frame {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                controller: root.controller
-                actions: root.actions
+                ComparisonView {
+                    anchors.fill: parent
+                    controller: root.controller
+                    actions: root.actions
+                }
             }
             QueuePanel {
                 Layout.fillWidth: true
@@ -45,26 +48,8 @@ Item {
             }
         }
     }
-    DropArea {
+    ImageDropArea {
         anchors.fill: parent
-        enabled: root.controller.canEdit
-        onEntered: drag => {
-            drag.accepted = drag.hasUrls;
-        }
-        onDropped: drop => {
-            if (drop.hasUrls) {
-                root.controller.addDrop(drop.urls, drop.getDataAsString(
-                                            root.controller.transferFormat));
-                drop.acceptProposedAction();
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: Tokens.smallSpacing
-            visible: parent.containsDrag
-            color: "transparent"
-            border.width: 2
-            border.color: root.palette.highlight
-        }
+        controller: root.controller
     }
 }

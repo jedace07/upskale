@@ -12,12 +12,11 @@ ColumnLayout {
     }
     ComboBox {
         Layout.fillWidth: true
-        readonly property var sizes: [32, 64, 128, 256, 512]
-        model: sizes
-        currentIndex: sizes.indexOf(root.controller.tileSize)
+        model: ScaleChoices.tileSizes
+        currentIndex: ScaleChoices.tileSizes.indexOf(root.controller.tileSize)
         enabled: root.controller.canEdit
         Accessible.name: qsTr("Tile size in pixels")
-        onActivated: root.controller.tileSize = sizes[currentIndex]
+        onActivated: root.controller.tileSize = ScaleChoices.tileSizes[currentIndex]
     }
     Label {
         Layout.fillWidth: true
