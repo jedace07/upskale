@@ -18,7 +18,13 @@ from upskale.logic.worker_host import WorkerHost
 from upskale.paths import is_compiled, uses_macos_sandbox
 from upskale.ui.dialogs import configure_file_portal
 from upskale.ui.icons import configure_icons
-from upskale.ui.shell import Shell, choose_shell, configure_style
+from upskale.ui.shell import (
+    Shell,
+    choose_shell,
+    configure_style,
+    create_application,
+    uses_kde_style,
+)
 from upskale.ui.view import Ui
 from upskale.version import application_version
 
@@ -94,7 +100,7 @@ def run() -> int:
     configure_style()
     shell = choose_shell()
 
-    qt = QGuiApplication(sys.argv)
+    qt = create_application(sys.argv)
     qt.setOrganizationName('Upskale')
     qt.setApplicationName('Upskale')
     qt.setApplicationDisplayName('Upskale')
@@ -104,9 +110,11 @@ def run() -> int:
     if is_compiled() and not sandboxed:
         qt.setWindowIcon(QIcon(str(Path(sys.executable).with_name('Upskale.ico'))))
 
-    font = qt.font()
-    font.setPointSizeF(max(MIN_FONT_SIZE, font.pointSizeF()))
-    qt.setFont(font)
+    # KDE apps follow the desktop's font settings, which the user chose deliberately
+    if not uses_kde_style():
+        font = qt.font()
+        font.setPointSizeF(max(MIN_FONT_SIZE, font.pointSizeF()))
+        qt.setFont(font)
     configure_icons()
 
     # Packaging checks that QML loads without starting model setup

@@ -141,6 +141,8 @@ unfixable = [
 'src/upskale/__main__.py' = ['import-outside-top-level']
 # Only Linux builds ship QtDBus, so the file transfer portal loads it on demand
 'src/upskale/ui/file_transfer.py' = ['import-outside-top-level']
+# Only KDE's style needs QtWidgets, so the Windows and macOS packages never load it
+'src/upskale/ui/shell.py' = ['import-outside-top-level']
 # Build and check scripts deliberately run developer tools found on PATH
 'scripts/*.py' = ['start-process-with-partial-path']
 
