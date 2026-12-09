@@ -122,8 +122,10 @@ class MnnRunner:
         # The CPU uses every core this process may run on, a GPU takes tuning flags instead
         threads = GPU_TUNING_WIDE if backend.gpu else os.process_cpu_count() or 1
         nn = import_module('MNN.nn')
+
+        # MNN's default precision: FP32 on x86 CPUs, FP16 where a GPU supports it
         self._runtime = nn.create_runtime_manager(
-            ({'backend': backend.forward_type, 'precision': 'high', 'numThread': threads},)
+            ({'backend': backend.forward_type, 'numThread': threads},)
         )
         if backend.gpu:
             self._runtime.set_mode(BACKEND_PRIMARY_MODE)
