@@ -19,7 +19,6 @@ finish-args:
   - --filesystem=/run/media
   - --filesystem=/mnt
   - --env=UPSKALE_MODEL_DIR=/app/share/upskale/models
-  - --env=OCL_ICD_VENDORS=/app/etc/OpenCL/vendors
 
 build-options:
   env:
@@ -61,8 +60,6 @@ modules:
         cd pymnn/pip_package && python3 setup.py build_ext --force bdist_wheel
         --deps opencl && uv pip install --python=/usr/bin/python3 --prefix=/app --offline --no-index
         --no-deps dist/mnn_opencl-*.whl
-      - install -d /app/etc/OpenCL
-      - ln -s "/usr/lib/${FLATPAK_ARCH}-linux-gnu/GL/OpenCL/vendors" /app/etc/OpenCL/vendors
     sources:
       - type: git
         url: https://github.com/alibaba/MNN.git
