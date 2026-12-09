@@ -41,11 +41,11 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>The main window in the light theme</caption>
+      <caption>Comparing a photo with its 4× upscale</caption>
       <image>https://raw.githubusercontent.com/jedace07/upskale/main/flatpak/screenshots/light.png</image>
     </screenshot>
     <screenshot>
-      <caption>The main window in the dark theme</caption>
+      <caption>A finished batch in the dark theme</caption>
       <image>https://raw.githubusercontent.com/jedace07/upskale/main/flatpak/screenshots/dark.png</image>
     </screenshot>
   </screenshots>
