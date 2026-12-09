@@ -20,7 +20,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.13"
           enable-cache: true
 
       # Qt needs the EGL and GL loaders even when rendering offscreen

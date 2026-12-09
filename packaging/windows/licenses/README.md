@@ -1,6 +1,6 @@
 # Third-party licenses
 
-Entropy's application source is licensed under the Mozilla Public License 2.0;
+Upskale's application source is licensed under the Mozilla Public License 2.0;
 its full text is installed as `LICENSE` in the application directory.
 
 The bundled Qt libraries, PySide6 and shiboken6 are copyright The Qt Company Ltd.

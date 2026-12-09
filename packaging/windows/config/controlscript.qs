@@ -4,7 +4,7 @@ function Controller() {
     if (installer.isInstaller()) {
         var localAppData = installer.environmentVariable("LOCALAPPDATA");
         if (localAppData)
-            installer.setValue("TargetDir", localAppData + "/Programs/Entropy");
+            installer.setValue("TargetDir", localAppData + "/Programs/Upskale");
     } else {
         installer.setUninstaller();
         installer.setCompleteUninstallation(true);

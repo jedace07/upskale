@@ -17,4 +17,4 @@ flatpak-repo/
 *.flatpak
 
 # QML tooling metadata from pyside6-project build
-/Entropy/
+/Upskale/

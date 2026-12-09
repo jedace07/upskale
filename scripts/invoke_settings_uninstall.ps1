@@ -15,18 +15,18 @@ function Wait-SettingsControl($description, [scriptblock]$select) {
         if ($match.Count -eq 1) { return $match[0] }
         Start-Sleep -Milliseconds 500
     } while ([DateTime]::UtcNow -lt $deadline)
-    $controls | Where-Object { $_.Current.Name -match 'Entropy|Uninstall|Remove' } | ForEach-Object {
+    $controls | Where-Object { $_.Current.Name -match 'Upskale|Uninstall|Remove' } | ForEach-Object {
         Write-Host $_.Current.ControlType.ProgrammaticName $_.Current.AutomationId $_.Current.Name
     }
     throw "Windows Settings did not expose a unique $description"
 }
 
 Start-Process 'ms-settings:appsfeatures'
-$options = Wait-SettingsControl 'menu for the Entropy entry' {
+$options = Wait-SettingsControl 'menu for the Upskale entry' {
     param($controls)
     $row = $controls | Where-Object {
         $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ListItem' -and
-        $_.Current.Name -match '^Entropy, [^,]+, jedace07,'
+        $_.Current.Name -match '^Upskale, [^,]+, jedace07,'
     }
     if (@($row).Count -eq 1) {
         $row.FindAll($scope, $all) | Where-Object {

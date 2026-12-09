@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Installer>
-    <Name>Entropy</Name>
+    <Name>Upskale</Name>
     <Version>@VERSION@</Version>
-    <Title>Entropy Setup</Title>
+    <Title>Upskale Setup</Title>
     <Publisher>jedace07</Publisher>
-    <ProductUrl>https://github.com/jedace07/entropy</ProductUrl>
-    <InstallerApplicationIcon>Entropy</InstallerApplicationIcon>
-    <InstallerWindowIcon>Entropy.ico</InstallerWindowIcon>
-    <StartMenuDir>Entropy</StartMenuDir>
-    <TargetDir>@HomeDir@/Entropy</TargetDir>
-    <MaintenanceToolName>EntropyMaintenanceTool</MaintenanceToolName>
+    <ProductUrl>https://github.com/jedace07/upskale</ProductUrl>
+    <InstallerApplicationIcon>Upskale</InstallerApplicationIcon>
+    <InstallerWindowIcon>Upskale.ico</InstallerWindowIcon>
+    <StartMenuDir>Upskale</StartMenuDir>
+    <TargetDir>@HomeDir@/Upskale</TargetDir>
+    <MaintenanceToolName>UpskaleMaintenanceTool</MaintenanceToolName>
     <SupportsModify>false</SupportsModify>
     <RemoveTargetDir>true</RemoveTargetDir>
     <WizardStyle>Modern</WizardStyle>
     <ControlScript>controlscript.qs</ControlScript>
-    <RunProgram>@TargetDir@/app/Entropy.exe</RunProgram>
-    <RunProgramDescription>Launch Entropy</RunProgramDescription>
+    <RunProgram>@TargetDir@/app/Upskale.exe</RunProgram>
+    <RunProgramDescription>Launch Upskale</RunProgramDescription>
 </Installer>
