@@ -20,10 +20,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
-from entropy.core.models import ensure_default_model
-from entropy.paths import runtime_root
-from entropy.version import application_version
-from entropy.worker.runtime import activate_local_runtime
+from upskale.core.models import ensure_default_model
+from upskale.paths import runtime_root
+from upskale.version import application_version
+from upskale.worker.runtime import activate_local_runtime
 
 # Windows picks the closest of these for the taskbar, title bar and shortcuts
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
@@ -55,7 +55,7 @@ def write_deploy_spec(staging: Path) -> Path:
 
     qml_files = ','.join(
         path.relative_to(staging).as_posix()
-        for path in sorted((staging / 'entropy' / 'ui' / 'qml').rglob('*.qml'))
+        for path in sorted((staging / 'upskale' / 'ui' / 'qml').rglob('*.qml'))
     )
 
     # MNN loads its native module by name, which Nuitka cannot see on its own
@@ -65,10 +65,10 @@ def write_deploy_spec(staging: Path) -> Path:
         '--windows-console-mode=attach',
         '--include-package=MNN',
         '--include-module=_mnncengine',
-        '--include-distribution-metadata=entropy',
-        '--product-name=Entropy',
+        '--include-distribution-metadata=upskale',
+        '--product-name=Upskale',
         '--company-name=jedace07',
-        '--file-description=Entropy image upscaler',
+        '--file-description=Upskale image upscaler',
         f'--file-version={release_version}',
         f'--product-version={release_version}',
     ]
@@ -77,12 +77,12 @@ def write_deploy_spec(staging: Path) -> Path:
     config.read_dict(
         {
             'app': {
-                'title': 'Entropy',
+                'title': 'Upskale',
                 'project_dir': '.',
-                'input_file': 'Entropy.py',
+                'input_file': 'Upskale.py',
                 'exec_directory': 'frozen',
                 'project_file': '',
-                'icon': 'Entropy.ico',
+                'icon': 'Upskale.ico',
             },
             'python': {'packages': 'Nuitka'},
             'qt': {
@@ -106,12 +106,12 @@ def deploy_application(project: Path, staging: Path, native: Path) -> Path:
     """Compile an isolated source tree while making the GPU-enabled MNN importable."""
     # Build from a copy, pyside6-deploy writes its output next to the sources
     shutil.copytree(
-        project / 'src' / 'entropy',
-        staging / 'entropy',
+        project / 'src' / 'upskale',
+        staging / 'upskale',
         ignore=shutil.ignore_patterns('__pycache__'),
     )
-    (staging / 'Entropy.py').write_text(ENTRY_POINT, encoding='utf-8')
-    create_icon(project / 'flatpak' / f'{COMPONENT}.svg', staging / 'Entropy.ico')
+    (staging / 'Upskale.py').write_text(ENTRY_POINT, encoding='utf-8')
+    create_icon(project / 'flatpak' / f'{COMPONENT}.svg', staging / 'Upskale.ico')
     spec = write_deploy_spec(staging)
 
     # Put the local OpenCL MNN first, so Nuitka bundles it instead of the CPU-only wheel
@@ -126,13 +126,13 @@ def deploy_application(project: Path, staging: Path, native: Path) -> Path:
         check=True,
     )
 
-    payload = staging / 'frozen' / 'Entropy.dist'
-    if not (payload / 'Entropy.exe').is_file():
-        msg = 'pyside6-deploy did not produce the standalone Entropy.exe.'
+    payload = staging / 'frozen' / 'Upskale.dist'
+    if not (payload / 'Upskale.exe').is_file():
+        msg = 'pyside6-deploy did not produce the standalone Upskale.exe.'
         raise RuntimeError(msg)
 
     # Everything the app needs at runtime besides the compiled code
-    shutil.copy2(staging / 'Entropy.ico', payload / 'Entropy.ico')
+    shutil.copy2(staging / 'Upskale.ico', payload / 'Upskale.ico')
     ensure_default_model(directory=payload / 'models')
     for filename in ('README.md', 'LICENSE'):
         shutil.copy2(project / filename, payload / filename)
@@ -144,10 +144,10 @@ def deploy_application(project: Path, staging: Path, native: Path) -> Path:
 
     # Start the real executable once, so a missing Qt plugin or QML file fails the build
     check_environment = environment.copy()
-    check_environment['ENTROPY_STARTUP_CHECK'] = '1'
+    check_environment['UPSKALE_STARTUP_CHECK'] = '1'
     check_environment['QT_QPA_PLATFORM'] = 'offscreen'
     subprocess.run(
-        [str(payload / 'Entropy.exe')],
+        [str(payload / 'Upskale.exe')],
         cwd=payload,
         env=check_environment,
         timeout=30,
@@ -190,10 +190,10 @@ def _lay_out_installer(project: Path, staging: Path, payload: Path) -> Path:
     shutil.move(str(payload), component / 'data' / 'app')
 
     # Shown by the installer itself, before anything is installed
-    shutil.copy2(staging / 'Entropy.ico', layout / 'config' / 'Entropy.ico')
+    shutil.copy2(staging / 'Upskale.ico', layout / 'config' / 'Upskale.ico')
     shutil.copy2(project / 'LICENSE', component / 'meta' / 'LICENSE')
     shutil.copy2(
-        project / 'src' / 'entropy' / 'licenses' / 'Real-ESRGAN.txt',
+        project / 'src' / 'upskale' / 'licenses' / 'Real-ESRGAN.txt',
         component / 'meta' / 'Real-ESRGAN.txt',
     )
 
@@ -216,7 +216,7 @@ def package_windows(project: Path, *, binarycreator: Path) -> Path:
     build.mkdir(exist_ok=True)
     dist = project / 'dist'
     dist.mkdir(exist_ok=True)
-    installer = dist / 'entropy-windows-x86_64-setup.exe'
+    installer = dist / 'upskale-windows-x86_64-setup.exe'
 
     # Work in a scratch folder so a failed build never leaves an installer in dist
     with TemporaryDirectory(prefix='windows-', dir=build) as temporary:

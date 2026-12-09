@@ -1,33 +1,34 @@
-# Entropy
+# Upskale
 
 A PySide6 / Qt Quick desktop image upscaler using MNN with OpenCL and Metal backends. The app
 installs its default **Real-ESRGAN General 4×** enhancement model automatically.
 There is no model file picker or manual model configuration.
 
 Downloads for the current version are on the
-[releases page](https://github.com/jedace07/entropy/releases).
+[releases page](https://github.com/jedace07/upskale/releases).
 
 The runtime automatically selects Metal on macOS and OpenCL on Linux and Windows;
 backend selection is internal. The macOS package targets Apple silicon.
 
 ## Run
 
-Python 3.14 is required and selected by `.python-version`. Python 3.15 support
-is deferred until MNN publishes a compatible wheel. Use
+Python 3.13 is selected by `.python-version`, matching the KDE Flatpak runtime
+the app is moving to. Python 3.14 still works; Python 3.15 support is deferred
+until MNN publishes a compatible wheel. Use
 [uv](https://docs.astral.sh/uv/) to manage the environment. The runtime build
 helper supports Linux, Windows x64 with MSVC, and Apple silicon Macs with Xcode.
 
-For Windows, download and run `entropy-windows-x86_64-setup.exe`. The installer
-installs Entropy for the current user under `%LOCALAPPDATA%\Programs\Entropy`,
+For Windows, download and run `upskale-windows-x86_64-setup.exe`. The installer
+installs Upskale for the current user under `%LOCALAPPDATA%\Programs\Upskale`,
 creates Start menu and desktop shortcuts, and registers an uninstaller in Windows
-Settings. Launch **Entropy** from the Start menu. The app includes its dependencies,
+Settings. Launch **Upskale** from the Start menu. The app includes its dependencies,
 the OpenCL runtime and the enhancement model; Python is not required.
 Only a compatible GPU driver is needed. The installer displays the full
 **Mozilla Public License 2.0** and installs its text alongside the application.
 
 ```bash
 uv sync
-uv run entropy
+uv run upskale
 ```
 
 On first launch, the app downloads and verifies the 4.9 MB default model. It
@@ -39,7 +40,7 @@ On a fresh development machine, build the GPU runtime once:
 
 ```bash
 uv run python scripts/build_mnn.py
-uv run entropy
+uv run upskale
 ```
 
 The build needs `git`, `cmake`, `ninja`, a C++ compiler and internet access. It
@@ -56,10 +57,10 @@ Tools Command Prompt for VS 2022**, change to the repository directory, then run
 ```bat
 uv sync
 uv run python scripts/build_mnn.py --jobs 4
-uv run entropy
+uv run upskale
 ```
 
-Use x64 Python 3.14 and the x64 toolchain. The helper builds OpenCL support
+Use x64 Python 3.13 and the x64 toolchain. The helper builds OpenCL support
 into a static MNN runtime and installs the Python extension for the app; the
 standard MNN wheel is not a substitute for this GPU build. Install current GPU
 drivers providing OpenCL. A separate OpenCL SDK is not
@@ -88,13 +89,13 @@ The download is pinned to conversion commit
 Downloads use a scratch file and are published only after verifying the exact
 size and SHA-256. Every reuse checks the cached file's integrity. Corrupt files
 are downloaded again; valid files work offline. No images are uploaded. The
-[Real-ESRGAN license](src/entropy/licenses/Real-ESRGAN.txt) is included
+[Real-ESRGAN license](src/upskale/licenses/Real-ESRGAN.txt) is included
 and copied alongside the downloaded model.
 
 On Linux, persistent files normally live under
-`~/.local/share/entropy/`: `models/` for weights and `runtimes/` for
+`~/.local/share/upskale/`: `models/` for weights and `runtimes/` for
 per-Python native packages. XDG application-data overrides are respected.
-On Windows the same data lives under `%LOCALAPPDATA%\entropy\`.
+On Windows the same data lives under `%LOCALAPPDATA%\upskale\`.
 
 ## Interface and native file selection
 
@@ -110,12 +111,13 @@ On Linux, the app selects Qt's `xdgdesktopportal` platform theme before creating
 output-folder selection. Qt handles the asynchronous response and the transient
 window parent, including Wayland. This selects the portal for this process only.
 
-The PySide6 wheel includes the Qt portal plugin; the desktop needs a running
+Qt includes the portal plugin, both in the PySide6 wheel and in the KDE Flatpak
+runtime; the desktop needs a running
 `xdg-desktop-portal` service and an appropriate backend, such as
 `xdg-desktop-portal-kde` or `xdg-desktop-portal-gnome`. When native dialogs are
 unavailable Qt can use its QML fallback; a missing plugin is logged.
 
-The `entropy` package, in `src/entropy`, is split by responsibility:
+The `upskale` package, in `src/upskale`, is split by responsibility:
 
 - `core/` holds pure logic shared by both processes, with no Qt: the request
   model, image tiling, model download, and the typed worker events.
@@ -126,7 +128,7 @@ The `entropy` package, in `src/entropy`, is split by responsibility:
 - `ui/` is everything Qt Quick touches: the `AppController` view model, the
   preview image provider, and the QML sources.
 
-`application.py` holds `Entropy`, which owns the settings, worker host, session
+`application.py` holds `Upskale`, which owns the settings, worker host, session
 and interface, and passes itself to each part. The session never calls into the
 interface; it emits signals that the view model forwards to QML.
 
@@ -173,11 +175,23 @@ and scales above 4× are not supported.
 
 ## Flatpak
 
-The YAML manifest is `flatpak/io.github.jedace07.Entropy.yaml`. It uses the
-Freedesktop 26.08 runtime with Python 3.14, bundles PySide6 wheels, builds the
-pinned MNN runtime with OpenCL, and bundles the verified enhancement
-model. Python dependencies are downloaded from the pinned sources in
+The YAML manifest is `flatpak/io.github.jedace07.Upskale.yaml`. It uses the
+KDE 6.11 runtime with Python 3.13 and takes PySide6 from the
+`io.qt.PySide.BaseApp` base app, which is built against the runtime's Qt, so
+the app and the KDE frameworks share one Qt. The runtime branch therefore sets
+the Flatpak's Qt, PySide6 and Python versions; `uv.lock` sets them everywhere
+else. The build drops the base app's unused WebEngine and development files,
+builds the pinned MNN runtime with OpenCL, and bundles the verified enhancement
+model. The other Python dependencies are downloaded from the pinned sources in
 `flatpak/python-dependencies.yaml`.
+
+`flatpak/python-dependencies.yaml` and `flatpak/uv.yaml` are generated. After
+changing `uv.lock`, `.python-version` or the `uv_build` requirement, regenerate
+them with:
+
+```bash
+uv run python scripts/flatpak_dependencies.py
+```
 The build bootstraps a pinned uv executable from `flatpak/uv.yaml` and uses
 `uv pip install` to install into `/app`; compilation and installation run offline.
 
@@ -188,25 +202,25 @@ and SDK system-wide:
 ```bash
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --system flathub org.flatpak.Builder
-flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 --repo=flatpak-repo --install flatpak-build flatpak/io.github.jedace07.Entropy.yaml
-flatpak run io.github.jedace07.Entropy
+flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 --repo=flatpak-repo --install flatpak-build flatpak/io.github.jedace07.Upskale.yaml
+flatpak run io.github.jedace07.Upskale
 ```
 
 All build dependencies and the resulting app use the system installation.
 Omit `--install` to build and export locally without installing the app.
-The manifest includes Python 3.14 wheels for x86_64 and aarch64. To export a
+The manifest includes Python 3.13 wheels for x86_64 and aarch64. To export a
 single-file bundle after building:
 
 ```bash
-flatpak build-bundle flatpak-repo entropy.flatpak io.github.jedace07.Entropy
+flatpak build-bundle flatpak-repo upskale.flatpak io.github.jedace07.Upskale
 ```
 
-`flatpak/io.github.jedace07.Entropy.metainfo.xml` holds the AppStream metadata
+`flatpak/io.github.jedace07.Upskale.metainfo.xml` holds the AppStream metadata
 shown by software centers. Add a `<release>` entry to it for each version bump.
 Check it and the built repository with Flathub's linter:
 
 ```bash
-flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream flatpak/io.github.jedace07.Entropy.metainfo.xml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream flatpak/io.github.jedace07.Upskale.metainfo.xml
 flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-repo
 ```
 
@@ -246,7 +260,7 @@ uv version --bump stable
 ```
 
 Add a matching `<release>` entry to the top of
-`flatpak/io.github.jedace07.Entropy.metainfo.xml`, writing prereleases as
+`flatpak/io.github.jedace07.Upskale.metainfo.xml`, writing prereleases as
 `1.1.0~alpha.1` so software centers order them before `1.1.0`. Commit and push
 the bump, then run **Build draft release** from the Actions tab.
 It builds all three packages and creates a draft GitHub release for that commit with
@@ -259,12 +273,12 @@ release. The workflow refuses to run for a version that already has a release.
 
 Build artifacts:
 
-- `entropy-x86_64.flatpak` for Linux.
-- `entropy-windows-x86_64-setup.exe` for Windows, an offline Qt Installer Framework
+- `upskale-x86_64.flatpak` for Linux.
+- `upskale-windows-x86_64-setup.exe` for Windows, an offline Qt Installer Framework
   installer containing the standalone application, dependencies, the OpenCL
   runtime, the enhancement model and license texts.
-- `entropy-macos-arm64.zip` for Apple silicon, a sandboxed, ad hoc signed
-  `Entropy.app` with the Metal runtime and the enhancement model.
+- `upskale-macos-arm64.zip` for Apple silicon, a sandboxed, ad hoc signed
+  `Upskale.app` with the Metal runtime and the enhancement model.
 
 All builds must succeed before **Build draft release** creates the draft
 release. Run **Build packages** manually from the Actions tab to download build
@@ -289,9 +303,9 @@ its Qt runtime live in the `app/` subdirectory, separate from the maintenance
 tool. Setup skips component and Start menu folder selection; uninstall opens
 the removal wizard and requires confirmation.
 
-If the uninstall window for an older Entropy release flashes and closes in
-Windows Settings, open `EntropyMaintenanceTool.exe` in its installation folder
-(by default `%LOCALAPPDATA%\Programs\Entropy`) and finish the wizard there.
+If the uninstall window for an older Upskale release flashes and closes in
+Windows Settings, open `UpskaleMaintenanceTool.exe` in its installation folder
+(by default `%LOCALAPPDATA%\Programs\Upskale`) and finish the wizard there.
 
 To build the installer locally on Windows, use the x64 Native Tools Command Prompt
 and install the build tools and Qt Installer Framework:
@@ -304,7 +318,7 @@ uv run --group windows-build python scripts/package_windows.py --binarycreator C
 ```
 
 You can instead put `binarycreator.exe` on `PATH` or set `QTIFW_BINARYCREATOR` to
-its full path. The resulting installer is `dist/entropy-windows-x86_64-setup.exe`.
+its full path. The resulting installer is `dist/upskale-windows-x86_64-setup.exe`.
 Packaging derives the installer and executable versions from the same Python
 package metadata used by the app's version label. The app's MPL 2.0 license is
 shown on the license page and installed as `LICENSE`; the model and dependencies
@@ -314,17 +328,17 @@ application files and shortcuts while preserving per-user preferences and data.
 Install a downloaded Flatpak with:
 
 ```bash
-flatpak install --user entropy-x86_64.flatpak
+flatpak install --user upskale-x86_64.flatpak
 ```
 
-On macOS, unzip `entropy-macos-arm64.zip` and move `Entropy.app` to
+On macOS, unzip `upskale-macos-arm64.zip` and move `Upskale.app` to
 Applications. The app is ad hoc signed rather than notarized by Apple, so
 Gatekeeper blocks the first launch. Open it once, then choose **Open Anyway** in
 **System Settings → Privacy & Security**. Alternatively, clear the download
 quarantine from a terminal:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Entropy.app
+xattr -dr com.apple.quarantine /Applications/Upskale.app
 ```
 
 ## macOS build
@@ -338,7 +352,7 @@ uv run --locked --no-dev --group macos-build python scripts/build_mnn.py --jobs 
 uv run --locked --no-dev --group macos-build python scripts/package_macos.py
 ```
 
-The script creates `dist/entropy-macos-arm64.zip` with `Entropy.app`,
+The script creates `dist/upskale-macos-arm64.zip` with `Upskale.app`,
 the Metal runtime, and a verified model. The app and its worker use App Sandbox.
 The app has no network entitlement and gives the worker temporary access to the
 selected images and output folder for each batch. The output defaults to a folder
@@ -359,7 +373,7 @@ uv run ruff check
 uv run ruff format --check
 uv run pyright
 uv run pyside6-project build
-uv run pyside6-qmllint -I . $(find "$PWD/src/entropy/ui/qml" -name '*.qml')
+uv run pyside6-qmllint -I . $(find "$PWD/src/upskale/ui/qml" -name '*.qml')
 uv build
 ```
 
@@ -378,34 +392,35 @@ the explicit form,
 `outputScale = Property(float, _get, _set, notify=...)`, since strict pyright
 treats the `@x.setter` pattern as a redeclaration.
 
-The controller registers itself as the `Entropy` QML module at runtime.
+The controller registers itself as the `Upskale` QML module at runtime.
 `pyside6-project build` writes matching `qmldir` and `.qmltypes` files to the
-ignored `Entropy/` folder, so qmllint and the QML language server know its
+ignored `Upskale/` folder, so qmllint and the QML language server know its
 properties, signals and slots. Rebuild after changing anything the controller
 exposes to QML, then lint. Pass `-I .` to `pyside6-qmlls` for the same view in an
 editor. qmllint gets absolute paths because with relative ones it fails to match
 `Theme.qml` to its `qmldir` entry and wrongly warns that the singleton is
 undeclared. Format with
-`uv run pyside6-qmlformat -i -W 100 $(find src/entropy/ui/qml -name '*.qml')`.
+`uv run pyside6-qmlformat -i -W 100 $(find src/upskale/ui/qml -name '*.qml')`.
 
 Dependabot opens weekly updates for Python packages and GitHub Actions. Minor
 and patch Python updates arrive as one grouped pull request, which **Merge
 Dependabot updates** lints, type checks and smoke tests, then squash merges
 when everything passes. Major Python updates and Actions updates stay open for
 review. `flatpak/python-dependencies.yaml` pins its wheels separately, so
-update it by hand to bring new versions to the Flatpak.
+regenerate it with `scripts/flatpak_dependencies.py` to bring new versions to
+the Flatpak.
 
 Availability is reported by MNN; inference checks
 also validate output pixels so a successful probe alone is not treated as proof.
 
 ## License
 
-Entropy's source code is licensed under the [Mozilla Public License 2.0](LICENSE).
+Upskale's source code is licensed under the [Mozilla Public License 2.0](LICENSE).
 This Source Code Form is subject to the terms of the Mozilla Public License,
 v. 2.0. If a copy of the MPL was not distributed with this file, you can obtain
 one at https://mozilla.org/MPL/2.0/.
 
-Source code is available at https://github.com/jedace07/entropy; each release's
+Source code is available at https://github.com/jedace07/upskale; each release's
 tag identifies its corresponding source. Bundled third-party dependencies and
 the enhancement model retain their own licenses. The model's
-[Real-ESRGAN license](src/entropy/licenses/Real-ESRGAN.txt) is included separately.
+[Real-ESRGAN license](src/upskale/licenses/Real-ESRGAN.txt) is included separately.

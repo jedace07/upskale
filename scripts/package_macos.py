@@ -18,10 +18,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
-from entropy.core.models import ensure_default_model
-from entropy.paths import MACOS_WORKER, runtime_root
-from entropy.version import application_version
-from entropy.worker.runtime import activate_local_runtime
+from upskale.core.models import ensure_default_model
+from upskale.paths import MACOS_WORKER, runtime_root
+from upskale.version import application_version
+from upskale.worker.runtime import activate_local_runtime
 
 PROJECT = Path(__file__).resolve().parents[1]
 ICON_SIZES = (16, 32, 128, 256, 512)
@@ -54,12 +54,12 @@ def render_icon(destination: Path) -> None:
 
 
 def compile_bundle(staging: Path, native: Path) -> Path:
-    source = staging / 'entropy'
+    source = staging / 'upskale'
     shutil.copytree(
-        PROJECT / 'src' / 'entropy', source, ignore=shutil.ignore_patterns('__pycache__')
+        PROJECT / 'src' / 'upskale', source, ignore=shutil.ignore_patterns('__pycache__')
     )
-    (staging / 'Entropy.py').write_text(ENTRY_POINT, encoding='utf-8')
-    icon = staging / 'Entropy.icns'
+    (staging / 'Upskale.py').write_text(ENTRY_POINT, encoding='utf-8')
+    icon = staging / 'Upskale.icns'
     render_icon(icon)
     ensure_default_model(directory=staging / 'models')
     notices = staging / 'notices'
@@ -67,7 +67,7 @@ def compile_bundle(staging: Path, native: Path) -> Path:
     for library in ('MNN', 'Qt'):
         source_license = PROJECT / 'packaging' / 'windows' / 'licenses' / library
         shutil.copytree(source_license, notices / library, dirs_exist_ok=True)
-    shutil.copy2(PROJECT / 'LICENSE', notices / 'Entropy.txt')
+    shutil.copy2(PROJECT / 'LICENSE', notices / 'Upskale.txt')
 
     output = staging / 'frozen'
     version = application_version().split('-', 1)[0]
@@ -83,25 +83,25 @@ def compile_bundle(staging: Path, native: Path) -> Path:
             '--noinclude-dlls=*/qml/QtQuickEffectMaker/*',
             '--include-package=MNN',
             '--include-module=_mnncengine',
-            '--include-distribution-metadata=entropy',
-            '--include-data-dir=entropy/ui/qml=entropy/ui/qml',
+            '--include-distribution-metadata=upskale',
+            '--include-data-dir=upskale/ui/qml=upskale/ui/qml',
             '--include-data-dir=models=models',
             '--include-data-dir=notices=notices',
-            # The default executable name, Entropy, clashes with the entropy package folder
+            # The default executable name, Upskale, clashes with the upskale package folder
             # beside it on case-insensitive file systems
-            '--output-filename=EntropyApp',
-            '--macos-app-name=Entropy',
+            '--output-filename=UpskaleApp',
+            '--macos-app-name=Upskale',
             f'--macos-app-icon={icon}',
             f'--macos-app-version={version}',
             '--macos-sign-identity=-',
             f'--output-dir={output}',
-            'Entropy.py',
+            'Upskale.py',
         ],
         cwd=staging,
         env={**os.environ, 'PYTHONPATH': str(native)},
         check=True,
     )
-    return output / 'Entropy.app'
+    return output / 'Upskale.app'
 
 
 def sign_bundle(bundle: Path) -> Path:
@@ -145,7 +145,7 @@ def write_archive(bundle: Path, archive: Path) -> None:
 
 
 def check_bundle(executable: Path) -> None:
-    with TemporaryDirectory(prefix='entropy-sandbox-', dir=Path.home()) as directory:
+    with TemporaryDirectory(prefix='upskale-sandbox-', dir=Path.home()) as directory:
         fixture = Path(directory) / 'private.txt'
         fixture.touch()
         subprocess.run(
@@ -154,10 +154,10 @@ def check_bundle(executable: Path) -> None:
             timeout=60,
             env={
                 **os.environ,
-                'ENTROPY_STARTUP_CHECK': '1',
+                'UPSKALE_STARTUP_CHECK': '1',
                 'QT_QPA_PLATFORM': 'offscreen',
                 'QT_QUICK_BACKEND': 'software',
-                'ENTROPY_SANDBOX_CHECK_FILE': str(fixture),
+                'UPSKALE_SANDBOX_CHECK_FILE': str(fixture),
             },
         )
 
@@ -174,8 +174,8 @@ def main() -> None:
     native = (runtime_root() / str(metadata['directory'])).resolve()
     dist = PROJECT / 'dist'
     dist.mkdir(exist_ok=True)
-    filename = 'entropy-macos-arm64.zip'
-    with TemporaryDirectory(prefix='entropy-macos-', dir=dist) as directory:
+    filename = 'upskale-macos-arm64.zip'
+    with TemporaryDirectory(prefix='upskale-macos-', dir=dist) as directory:
         staging = Path(directory)
         bundle = compile_bundle(staging, native)
         check_bundle(sign_bundle(bundle))

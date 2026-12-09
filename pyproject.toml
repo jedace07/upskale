@@ -3,22 +3,22 @@ requires = ["uv_build>=0.13.12,<0.14.0"]
 build-backend = "uv_build"
 
 [project]
-name = "entropy"
+name = "upskale"
 version = "1.0.0"
-description = "Entropy: a Qt Quick image upscaler powered by MNN with OpenCL and Metal backends"
+description = "Upskale: a Qt Quick image upscaler powered by MNN with OpenCL and Metal backends"
 readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
 authors = [
     { name = "jedace07", email = "jedacev07@gmail.com" }
 ]
-requires-python = ">=3.14,<3.15"
+requires-python = ">=3.13,<3.15"
 dependencies = [
     "numpy>=2.5.5,<3",
     "Pillow>=13.0.0,<14",
     "platformdirs>=4.14.9,<5",
     "pydantic>=2.14.4,<3",
-    "PySide6>=6.12.0,<7",
+    "PySide6>=6.11.3,<7",
 ]
 
 [project.optional-dependencies]
@@ -37,21 +37,21 @@ windows-build = [
 ]
 
 [project.scripts]
-entropy = "entropy.__main__:main"
+upskale = "upskale.__main__:main"
 
 [tool.pyside6-project]
 # The entry point, the module declaring QML types and one QML file, for QML tooling metadata
-files = ["src/entropy/__main__.py", "src/entropy/ui/controller.py", "src/entropy/ui/qml/Main.qml"]
+files = ["src/upskale/__main__.py", "src/upskale/ui/controller.py", "src/upskale/ui/qml/Main.qml"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-pythonVersion = "3.14"
+pythonVersion = "3.13"
 include = ["src", "scripts"]
 exclude = ["**/node_modules", "**/__pycache__", "**/.*", ".venv", "build", "dist", ".agents"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py313"
 extend-exclude = [".agents", "typings"]
 force-exclude = true
 
@@ -138,9 +138,9 @@ unfixable = [
 
 [tool.ruff.lint.per-file-ignores]
 # The entry point defers the GUI and worker imports so each process loads only its own side
-'src/entropy/__main__.py' = ['import-outside-top-level']
+'src/upskale/__main__.py' = ['import-outside-top-level']
 # Only Linux builds ship QtDBus, so the file transfer portal loads it on demand
-'src/entropy/ui/file_transfer.py' = ['import-outside-top-level']
+'src/upskale/ui/file_transfer.py' = ['import-outside-top-level']
 # Build and check scripts deliberately run developer tools found on PATH
 'scripts/*.py' = ['start-process-with-partial-path']
 

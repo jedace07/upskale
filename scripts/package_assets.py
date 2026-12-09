@@ -7,12 +7,12 @@ import sys
 from importlib.metadata import distributions
 from pathlib import Path
 
-COMPONENT = 'io.github.jedace07.Entropy'
+COMPONENT = 'io.github.jedace07.Upskale'
 
 ENTRY_POINT = '''\
-"""Compiled Entropy entry point."""
+"""Compiled Upskale entry point."""
 
-from entropy.__main__ import main
+from upskale.__main__ import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

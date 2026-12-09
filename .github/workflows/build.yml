@@ -38,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
-          version="$(uv run --no-project python -I src/entropy/version.py "$(uv version --short)")"
+          version="$(uv run --no-project python -I src/upskale/version.py "$(uv version --short)")"
           if [ "$RELEASE" = 'true' ] && gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::error::v$version already has a release. Bump the version with uv version first."
             exit 1
@@ -57,7 +57,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.13"
           enable-cache: true
 
       # Qt needs the EGL and GL loaders even when rendering offscreen
@@ -71,7 +71,7 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
       options: --privileged
     steps:
       - uses: actions/checkout@v7
@@ -82,8 +82,8 @@ jobs:
       # which fails with "Invalid cross-device link" on some runners
       - name: Lint the manifest and MetaInfo with Flathub's linter
         run: |
-          flatpak-builder-lint --exceptions manifest flatpak/io.github.jedace07.Entropy.yaml
-          flatpak-builder-lint --exceptions appstream flatpak/io.github.jedace07.Entropy.metainfo.xml
+          flatpak-builder-lint --exceptions manifest flatpak/io.github.jedace07.Upskale.yaml
+          flatpak-builder-lint --exceptions appstream flatpak/io.github.jedace07.Upskale.metainfo.xml
 
       - name: Move the Flatpak installation off the container overlay
         run: |
@@ -94,8 +94,8 @@ jobs:
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          manifest-path: flatpak/io.github.jedace07.Entropy.yaml
-          bundle: entropy-x86_64.flatpak
+          manifest-path: flatpak/io.github.jedace07.Upskale.yaml
+          bundle: upskale-x86_64.flatpak
           arch: x86_64
           build-dir: flatpak-build
           repo-dir: flatpak-repo
@@ -118,7 +118,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.13"
           enable-cache: true
 
       - name: Set up MSVC and Windows SDK
@@ -140,12 +140,12 @@ jobs:
         run: uv run --locked --no-dev --group windows-build python scripts/package_windows.py
 
       - name: Check installed application and uninstall flow
-        run: uv run --locked --no-dev --group windows-build python scripts/check_windows_install.py dist/entropy-windows-x86_64-setup.exe
+        run: uv run --locked --no-dev --group windows-build python scripts/check_windows_install.py dist/upskale-windows-x86_64-setup.exe
 
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x86_64
-          path: dist/entropy-windows-x86_64-setup.exe
+          path: dist/upskale-windows-x86_64-setup.exe
           if-no-files-found: error
           compression-level: 0
 
@@ -163,7 +163,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.13"
           enable-cache: true
 
       - name: Install Ninja
@@ -180,7 +180,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: macos-arm64
-          path: dist/entropy-macos-arm64.zip
+          path: dist/upskale-macos-arm64.zip
           if-no-files-found: error
           compression-level: 0
 

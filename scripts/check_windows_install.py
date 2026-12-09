@@ -90,7 +90,7 @@ def check_worker(application: Path, script: Path, log: Path) -> None:
                     msg = f'Installed application exited with {process.returncode}.'
                     raise RuntimeError(msg)
 
-                controls = inspect_ui(script, 'Entropy', 'Open diagnostics')
+                controls = inspect_ui(script, 'Upskale', 'Open diagnostics')
                 diagnostics = '\n'.join(item['Value'] for item in controls)
 
                 # Any GPU result counts, hosted runners load MNN but have no OpenCL GPU
@@ -138,7 +138,7 @@ def wait_for_button(script: Path, button: str, *, timeout: int = 30) -> None:
     """Wait for the uninstall wizard to reach the expected page."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        controls = inspect_ui(script, 'EntropyMaintenanceTool')
+        controls = inspect_ui(script, 'UpskaleMaintenanceTool')
         if any(item['Name'].replace('&', '') == button for item in controls):
             return
         time.sleep(1)
@@ -153,14 +153,14 @@ def check_shortcut_cancellation(target: Path, script: Path, shortcut: Path) -> N
     wait_for_button(script, 'Uninstall')
 
     # Cancel asks whether to quit, and Yes closes the tool without removing anything
-    inspect_ui(script, 'EntropyMaintenanceTool', 'Cancel')
-    inspect_ui(script, 'EntropyMaintenanceTool', 'Yes')
+    inspect_ui(script, 'UpskaleMaintenanceTool', 'Cancel')
+    inspect_ui(script, 'UpskaleMaintenanceTool', 'Yes')
 
-    if inspect_ui(script, 'EntropyMaintenanceTool'):
+    if inspect_ui(script, 'UpskaleMaintenanceTool'):
         msg = 'Uninstall cancellation did not close the maintenance window.'
         raise RuntimeError(msg)
 
-    if not (target / 'app' / 'Entropy.exe').is_file():
+    if not (target / 'app' / 'Upskale.exe').is_file():
         msg = 'Cancelling uninstall removed the application.'
         raise RuntimeError(msg)
 
@@ -177,9 +177,9 @@ def check_settings_removal(target: Path, script: Path, shortcut: Path) -> None:
     settings_script = Path(__file__).with_name('invoke_settings_uninstall.ps1')
     run(['powershell', '-NoProfile', '-File', str(settings_script)])
     wait_for_button(script, 'Uninstall')
-    inspect_ui(script, 'EntropyMaintenanceTool', 'Uninstall')
+    inspect_ui(script, 'UpskaleMaintenanceTool', 'Uninstall')
     wait_for_button(script, 'Finish', timeout=120)
-    inspect_ui(script, 'EntropyMaintenanceTool', 'Finish')
+    inspect_ui(script, 'UpskaleMaintenanceTool', 'Finish')
 
     # Windows removes the running maintenance executable after the wizard exits
     deadline = time.monotonic() + 30
@@ -198,12 +198,12 @@ def main() -> int:
     installer = parser.parse_args().installer.resolve()
 
     # A path with a space catches quoting mistakes in the installer and uninstaller
-    with tempfile.TemporaryDirectory(prefix='entropy install ') as temporary:
+    with tempfile.TemporaryDirectory(prefix='upskale install ') as temporary:
         root = Path(temporary).resolve()
         script = root / 'inspect-ui.ps1'
         script.write_text(UI_INSPECTOR, encoding='utf-8')
 
-        target = root / 'Entropy'
+        target = root / 'Upskale'
         run(
             [
                 str(installer),
@@ -219,12 +219,12 @@ def main() -> int:
         programs = run(
             ['powershell', '-NoProfile', '-Command', "[Environment]::GetFolderPath('Programs')"]
         )
-        shortcut = Path(programs.stdout.strip()) / 'Entropy' / 'Uninstall Entropy.lnk'
+        shortcut = Path(programs.stdout.strip()) / 'Upskale' / 'Uninstall Upskale.lnk'
 
         # Run every check even if one fails, so a single CI run reports them all
         failures: list[str] = []
         for check in (
-            lambda: check_worker(target / 'app' / 'Entropy.exe', script, root / 'application.log'),
+            lambda: check_worker(target / 'app' / 'Upskale.exe', script, root / 'application.log'),
             lambda: check_shortcut_cancellation(target, script, shortcut),
             lambda: check_settings_removal(target, script, shortcut),
         ):
@@ -241,7 +241,7 @@ def main() -> int:
                     'powershell',
                     '-NoProfile',
                     '-Command',
-                    'Get-Process EntropyMaintenanceTool -ErrorAction SilentlyContinue | Stop-Process; exit 0',
+                    'Get-Process UpskaleMaintenanceTool -ErrorAction SilentlyContinue | Stop-Process; exit 0',
                 ]
             )
             raise RuntimeError('\n'.join(failures))
