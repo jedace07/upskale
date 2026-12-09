@@ -181,8 +181,9 @@ Qt the process runs on, as in the Flatpak; Kirigami found through
   resized directly without enhancement, model installation, or a GPU.
   Dimensions round to the nearest pixel, with a minimum of one pixel per side.
 - Padded tile inference, configurable tile size/padding, progress and cancellation.
-- GPU inference with automatic CPU fallback. On a 16-thread desktop CPU, a 1080p
-  image takes about twice as long at 4× as on the GPU.
+- GPU inference with automatic CPU fallback. Inference on a 16-thread desktop CPU
+  is about 8× slower than on an RTX 3080, though saving large PNGs narrows the
+  gap for whole batches.
 - A separate native inference process, preserving Qt responsiveness.
 - Static PNG, JPEG, WebP, TIFF and BMP input; 8-bit RGB/RGBA PNG output.
 - EXIF orientation and alpha preservation. Alpha uses Lanczos interpolation.
