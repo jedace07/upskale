@@ -21,6 +21,14 @@ RowLayout {
             elide: Text.ElideRight
             Accessible.role: Accessible.StaticText
         }
+        Label {
+            Layout.fillWidth: true
+            visible: root.controller.cpuOnly && root.controller.outputScale > 1
+            text: qsTr("No GPU is available, so upscaling runs on the CPU and takes longer.")
+            color: palette.placeholderText
+            font: Tokens.smallFont
+            wrapMode: Text.WordWrap
+        }
         ProgressBar {
             Layout.fillWidth: true
             Layout.maximumWidth: Tokens.gridUnit * 22

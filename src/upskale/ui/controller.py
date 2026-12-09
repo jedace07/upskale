@@ -90,6 +90,10 @@ class AppController(QObject):
     def hasError(self) -> bool:
         return self.app.session.has_error
 
+    @Property(bool, notify=stateChanged)
+    def cpuOnly(self) -> bool:
+        return self.app.session.runtime_ready and not self.app.session.gpu
+
     @Property(str, notify=diagnosticsChanged)
     def diagnostics(self) -> str:
         return '\n'.join(self.app.session.logs)
@@ -214,7 +218,7 @@ class AppController(QObject):
 
     @Slot()
     def prepare(self) -> None:
-        """Install the default model and probe GPU support."""
+        """Install the default model and probe the GPU again, even after it failed."""
         self.app.session.prepare()
 
     @Slot()
