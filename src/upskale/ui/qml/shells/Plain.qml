@@ -103,6 +103,10 @@ ApplicationWindow {
                     font.pointSize: Application.font.pointSize * 1.3
                     Accessible.role: Accessible.Heading
                 }
+                Button {
+                    objectName: "retrySetupButton"
+                    action: appActions.retrySetup
+                }
                 ToolButton {
                     icon.name: "dialog-close"
                     text: qsTr("Close diagnostics")
@@ -112,11 +116,12 @@ ApplicationWindow {
                     onClicked: diagnosticsDrawer.close()
                 }
             }
-            DiagnosticsView {
+            ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                controller: root.controller
-                actions: appActions
+                DiagnosticsView {
+                    controller: root.controller
+                }
             }
         }
     }

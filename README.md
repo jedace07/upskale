@@ -153,12 +153,16 @@ diagnostics and file pickers. They use plain Qt Quick Controls and `palette`,
 never Kirigami, and take spacing and status colors from the `Tokens` singleton.
 `AppActions` defines every command once, with its text, icon and enabled state.
 
-A shell in `ui/qml/shells/` builds the window around those views. `ui/shell.py`
-chooses it at startup: `Plain.qml` is a Qt Quick Controls `ApplicationWindow`
-for Windows, macOS and development runs. A Kirigami shell for the Flatpak is
-planned. It will only be chosen when Kirigami was built for the Qt the process
-runs on, since Kirigami found through `QML_IMPORT_PATH` next to the PySide6
-wheel's Qt would crash. `UPSKALE_SHELL=plain` or `kirigami` overrides detection.
+A shell in `ui/qml/shells/` builds the window around those views, and
+`ui/shell.py` chooses it at startup. `Kirigami.qml` is a Kirigami
+`ApplicationWindow` with page actions in the toolbar, an overlay drawer for
+settings in narrow windows and a Kirigami dialog for diagnostics. It binds
+`Tokens` to `Kirigami.Units` and `Kirigami.Theme`, and maps the window palette
+onto the Kirigami color scheme. It is chosen only when Kirigami was built for the
+Qt the process runs on, as in the Flatpak; Kirigami found through
+`QML_IMPORT_PATH` next to the PySide6 wheel's Qt would crash. Everywhere else,
+`Plain.qml` is a Qt Quick Controls `ApplicationWindow` with toolbars and drawers.
+`UPSKALE_SHELL=plain` or `kirigami` overrides detection.
 
 ## Features and limits
 
@@ -390,7 +394,8 @@ uv run ruff check
 uv run ruff format --check
 uv run pyright
 uv run pyside6-project build
-uv run pyside6-qmllint -I . -I "$PWD/src/upskale/ui/qml" $(find "$PWD/src/upskale/ui/qml" -name '*.qml')
+uv run pyside6-qmllint -I . -I "$PWD/src/upskale/ui/qml" $(find "$PWD/src/upskale/ui/qml" -name '*.qml' ! -name Kirigami.qml)
+flatpak run --command=qmllint --filesystem=home org.kde.Sdk//6.11 -I "$PWD" -I "$PWD/src/upskale/ui/qml" "$PWD/src/upskale/ui/qml/shells/Kirigami.qml"
 uv build
 ```
 
@@ -413,7 +418,10 @@ The controller registers itself as the `Upskale` QML module at runtime.
 `pyside6-project build` writes matching `qmldir` and `.qmltypes` files to the
 ignored `Upskale/` folder, so qmllint and the QML language server know its
 properties, signals and slots. Rebuild after changing anything the controller
-exposes to QML, then lint. The second import path finds `Upskale.Views`. Pass the
+exposes to QML, then lint. The second import path finds `Upskale.Views`. The
+PySide6 wheel has no Kirigami, so the Kirigami shell is linted with the KDE SDK's
+qmllint, which also warns about `isTypeOpaque` when the generated types come from
+a newer Qt than the SDK's; those warnings are harmless. Pass the
 same two `-I` paths to `pyside6-qmlls` for the same view in an editor. qmllint
 gets absolute paths because with relative ones it fails to match `Tokens.qml` to
 its `qmldir` entry and wrongly warns that the singleton is undeclared.
