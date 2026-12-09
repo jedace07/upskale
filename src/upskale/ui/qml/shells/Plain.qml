@@ -15,7 +15,8 @@ ApplicationWindow {
     minimumWidth: Tokens.gridUnit * 34
     minimumHeight: Tokens.gridUnit * 30
     visible: true
-    title: qsTr("Upskale v%1").arg(Qt.application.version)
+    // The title names what is shown; on Linux the desktop appends the app's name
+    title: root.controller.selectedName || qsTr("Upskale")
     AppActions {
         id: appActions
         controller: root.controller
@@ -99,7 +100,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Diagnostics")
+                    text: qsTr("Diagnostics · Upskale %1").arg(Qt.application.version)
                     font.pointSize: Application.font.pointSize * 1.3
                     Accessible.role: Accessible.Heading
                 }

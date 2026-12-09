@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Upskale
 import Upskale.Views
+import "kde"
 
 // The window where Kirigami belongs to the running Qt, as in the KDE Flatpak runtime
 Kirigami.ApplicationWindow {
@@ -15,7 +16,8 @@ Kirigami.ApplicationWindow {
     minimumWidth: Tokens.gridUnit * 34
     minimumHeight: Tokens.gridUnit * 30
     visible: true
-    title: qsTr("Upskale v%1").arg(Qt.application.version)
+    // Like KDE's viewers, the title names what is shown; the desktop appends the app's name
+    title: root.controller.selectedName
 
     // The shared views color text through palette, which Kirigami's color scheme does not set
     palette.window: Kirigami.Theme.backgroundColor
@@ -69,15 +71,28 @@ Kirigami.ApplicationWindow {
         onSettingsRequested: settingsDrawer.open()
         onDiagnosticsRequested: diagnosticsDialog.open()
     }
+    // Settings sit beside the content when there is room, and behind this action otherwise
+    Kirigami.Action {
+        id: settingsAction
+        text: appActions.showSettings.text
+        icon.name: appActions.showSettings.icon.name
+        visible: !root.wide
+        onTriggered: appActions.showSettings.trigger()
+    }
+
+    // Rarely needed, so it waits in the toolbar's overflow menu like other KDE apps' tools
+    Kirigami.Action {
+        id: diagnosticsAction
+        text: appActions.showDiagnostics.text
+        icon.name: appActions.showDiagnostics.icon.name
+        displayHint: Kirigami.DisplayHint.AlwaysHide
+        onTriggered: appActions.showDiagnostics.trigger()
+    }
     pageStack.initialPage: Kirigami.Page {
         title: qsTr("Upskale")
         padding: 0
-        actions: root.wide ? [appActions.addImages, appActions.addFolder,
-                              appActions.showDiagnostics] : [appActions.addImages,
-                                                             appActions.addFolder,
-                                                             appActions.showDiagnostics,
-                                                             appActions.showSettings]
-        Workspace {
+        actions: [appActions.addImages, appActions.addFolder, settingsAction, diagnosticsAction]
+        KdeWorkspace {
             anchors.fill: parent
             controller: root.controller
             actions: appActions
@@ -104,14 +119,20 @@ Kirigami.ApplicationWindow {
         modal: true
         handleVisible: false
         interactive: !root.wide
-        width: Math.min(Tokens.gridUnit * 18, root.width - Tokens.gridUnit * 2)
-        leftPadding: Kirigami.Units.largeSpacing
-        rightPadding: Kirigami.Units.largeSpacing
-        topPadding: Kirigami.Units.largeSpacing
-        bottomPadding: Kirigami.Units.largeSpacing
-        contentItem: SettingsPanel {
-            controller: root.controller
-            actions: appActions
+        width: Math.min(Tokens.gridUnit * 20, root.width - Tokens.gridUnit * 2)
+        leftPadding: 0
+        rightPadding: 0
+        topPadding: 0
+        bottomPadding: 0
+        contentItem: QQC2.ScrollView {
+            id: drawerScroll
+            contentWidth: availableWidth
+            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+            KdeSettings {
+                width: drawerScroll.availableWidth
+                controller: root.controller
+                actions: appActions
+            }
         }
     }
     onWideChanged: {
@@ -121,7 +142,7 @@ Kirigami.ApplicationWindow {
     Kirigami.Dialog {
         id: diagnosticsDialog
         objectName: "diagnosticsDialog"
-        title: qsTr("Diagnostics")
+        title: qsTr("Diagnostics · Upskale %1").arg(Qt.application.version)
         preferredWidth: Tokens.gridUnit * 36
         preferredHeight: Tokens.gridUnit * 22
         padding: Kirigami.Units.largeSpacing

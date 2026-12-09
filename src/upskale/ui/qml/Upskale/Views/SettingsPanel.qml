@@ -26,26 +26,9 @@ ScrollView {
         SectionHeading {
             text: qsTr("Save to")
         }
-        TextField {
+        OutputFolderField {
             Layout.fillWidth: true
-            text: root.controller.outputDirectory
-            enabled: root.controller.canEdit
-            readOnly: root.controller.outputFolderOnly
-            Accessible.name: qsTr("Output directory")
-            selectByMouse: true
-            onEditingFinished: {
-                if (!readOnly)
-                    root.controller.outputDirectory = text;
-            }
-            // Show where the path starts while it is not being edited
-            onTextChanged: {
-                if (!activeFocus)
-                    cursorPosition = 0;
-            }
-            onActiveFocusChanged: {
-                if (!activeFocus)
-                    cursorPosition = 0;
-            }
+            controller: root.controller
         }
         Button {
             Layout.fillWidth: true
