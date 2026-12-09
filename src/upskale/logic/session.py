@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QStandardPaths, Signal
 from upskale.core.config import UpscaleRequest
 from upskale.core.events import (
     Complete,
+    EngineReady,
     Error,
     ImageError,
     ModelDownload,
@@ -26,7 +27,7 @@ from upskale.core.events import (
 from upskale.core.imaging import SUPPORTED_SUFFIXES
 from upskale.core.macos_sandbox import share_job_paths
 from upskale.logic.image_queue import EntryState, ImageQueue, QueueEntry
-from upskale.paths import uses_macos_sandbox
+from upskale.paths import is_source_checkout, uses_macos_sandbox
 
 if TYPE_CHECKING:
     from upskale.application import Upskale
@@ -73,6 +74,13 @@ class Session(QObject):
         self.preparing = False
         self.model_ready = False
         self.runtime_ready = False
+
+        # Where batches run; a GPU that crashes or fails is dropped until setup is retried
+        self.backend = ''
+        self.gpu = False
+
+        # Queue row of each image in the running request, which may skip finished rows
+        self._rows: tuple[int, ...] = ()
         self.progress = 0.0
         self.indeterminate = False
         self._start_time = 0.0
@@ -272,27 +280,30 @@ class Session(QObject):
 
     # Worker runs
 
-    def prepare(self) -> None:
-        """Install the default model and probe GPU support in the worker."""
+    def prepare(self, *, cpu: bool = False) -> None:
+        """Install the default model and probe the backend in the worker, the GPU unless told."""
         if self.busy:
             return
 
         self.preparing = True
+        self.runtime_ready = False
         self._terminal_event = False
         self.has_error = False
         self.status = self.tr('Setting up…')
 
-        self.app.worker.start('prepare')
+        self.app.worker.start('prepare-cpu' if cpu else 'prepare')
         self.stateChanged.emit()
 
     def start_batch(self) -> None:
         """Snapshot the queue and preferences, then start the worker on them."""
-        if not self.can_start:
-            return
+        if self.can_start:
+            self._start_job(tuple(range(self.queue.count)))
 
+    def _start_job(self, rows: tuple[int, ...]) -> None:
+        """Start the worker on these queue rows with the current preferences."""
         # Resolving the output folder or validating the request can still fail here
         try:
-            images = tuple(entry.path for entry in self.queue.entries)
+            images = tuple(self.queue.entries[row].path for row in rows)
             output = self.output_path
             bookmarks = share_job_paths(images, output) if uses_macos_sandbox() else ()
             request = UpscaleRequest(
@@ -301,6 +312,7 @@ class Session(QObject):
                 output_scale=self._output_scale,
                 tile_size=self._tile,
                 padding=self._padding,
+                allow_gpu=self.gpu,
                 sandbox_bookmarks=bookmarks,
             )
         except (OSError, ValueError) as exc:
@@ -308,11 +320,12 @@ class Session(QObject):
             return
 
         self.request = request
+        self._rows = rows
         self.preparing = False
         self._terminal_event = False
         self.has_error = False
 
-        for row in range(self.queue.count):
+        for row in rows:
             self.queue.update_entry(row, state=EntryState.QUEUED)
         self.selectionChanged.emit()
 
@@ -344,14 +357,17 @@ class Session(QObject):
             case ModelReady():
                 self.model_ready = True
 
-            case RuntimeReady(available=available, runtime_path=runtime_path):
-                self._apply_runtime(available, runtime_path)
+            case RuntimeReady(backend=backend, gpu=gpu, runtime_path=runtime_path):
+                self._apply_runtime(backend, gpu, runtime_path)
+
+            case EngineReady(backend=backend, gpu=gpu):
+                self._apply_engine(backend, gpu)
 
             case Status(message=message):
                 self.status = message
 
             case Started(index=index, source=source):
-                self.queue.update_entry(index, state=EntryState.PROCESSING)
+                self.queue.update_entry(self._rows[index], state=EntryState.PROCESSING)
                 self.status = self.tr('Processing {name}…').format(name=source.name)
 
             case Progress(index=index, done=done, total=total) if self.request:
@@ -359,13 +375,16 @@ class Session(QObject):
 
             case Saved(index=index, output=output, output_scale=output_scale):
                 self.queue.update_entry(
-                    index, state=EntryState.DONE, output=output, output_scale=output_scale
+                    self._rows[index],
+                    state=EntryState.DONE,
+                    output=output,
+                    output_scale=output_scale,
                 )
                 self.log(f'Saved: {output}')
                 self.selectionChanged.emit()
 
             case ImageError(index=index, message=message):
-                self.queue.update_entry(index, state=EntryState.FAILED, error=message)
+                self.queue.update_entry(self._rows[index], state=EntryState.FAILED, error=message)
                 self.log(message)
 
             case Error(message=message):
@@ -389,24 +408,38 @@ class Session(QObject):
 
         self.stateChanged.emit()
 
-    def _apply_runtime(self, available: bool, runtime_path: str | None) -> None:
-        """Record the GPU probe result, which ends a setup run."""
+    def _apply_runtime(self, backend: str, gpu: bool, runtime_path: str | None) -> None:
+        """Record the probed backend, which ends a setup run; the CPU always works."""
         self._terminal_event = True
-        self.runtime_ready = available
-        self.log(f'GPU runtime: {"ready" if available else "unavailable"}')
+        self.runtime_ready = True
+        self.backend = backend
+        self.gpu = gpu
+        self.status = self.tr('Ready')
 
-        if available:
-            self.status = self.tr('Ready')
+        if gpu:
+            self.log(f'GPU runtime: ready, using {backend}')
         else:
-            self._set_error(self.tr('GPU setup is required. Open diagnostics for details.'))
-            self.log('Build the GPU runtime: uv run python scripts/build_mnn.py')
+            self.log('GPU runtime: unavailable, upscaling runs on the CPU')
+            if is_source_checkout():
+                self.log('For a GPU runtime, run: uv run python scripts/build_mnn.py')
 
         if runtime_path:
             self.log(f'MNN runtime: {runtime_path}')
 
-    def handle_finished(self, code: int, cancelled: bool) -> None:
+    def _apply_engine(self, backend: str, gpu: bool) -> None:
+        """Record the backend a batch runs on, dropping a GPU it had to leave."""
+        if self.gpu and not gpu:
+            self.log(f'{self.backend} failed during the batch, continuing on the CPU')
+        self.backend = backend
+        self.gpu = gpu
+
+    def handle_finished(self, code: int, cancelled: bool, crashed: bool) -> None:
         """Settle the queue and clean up after the worker exits."""
         self.indeterminate = False
+
+        # Native code that crashed or hung on the GPU gets the same run again on the CPU
+        if crashed and self._recover_on_cpu():
+            return
 
         if cancelled:
             self.status = (
@@ -425,6 +458,43 @@ class Session(QObject):
         self.preparing = False
         self.selectionChanged.emit()
         self.stateChanged.emit()
+
+    def _recover_on_cpu(self) -> bool:
+        """Restart a setup or batch that the GPU brought down, and report whether it did."""
+        if self.preparing:
+            # Only the GPU probe runs native code once the model is in place
+            if not self.model_ready or self.app.worker.mode != 'prepare':
+                return False
+
+            self._drop_gpu()
+            self.preparing = False
+            self.prepare(cpu=True)
+            return True
+
+        request = self.request
+        if request is None or not request.allow_gpu or request.output_scale <= 1:
+            return False
+
+        # Finished images keep their results, the rest run again from the start
+        unfinished = tuple(
+            row
+            for row in self._rows
+            if self.queue.entries[row].state in {EntryState.QUEUED, EntryState.PROCESSING}
+        )
+        if not unfinished:
+            return False
+
+        self._drop_gpu()
+        self._settle_batch(request, cancelled=False)
+        self.request = None
+        self._start_job(unfinished)
+        return self.request is not None
+
+    def _drop_gpu(self) -> None:
+        """Stop using the GPU until setup is retried."""
+        self.log(f'{self.backend or "The GPU"} crashed or stopped responding, using the CPU')
+        self.gpu = False
+        self.backend = 'CPU'
 
     def _settle_batch(self, request: UpscaleRequest, *, cancelled: bool) -> None:
         """Mark images the worker never finished and remove its scratch file."""

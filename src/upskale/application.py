@@ -70,7 +70,7 @@ def _check_packaged_worker(qt: QGuiApplication, worker: WorkerHost) -> int:
         elif isinstance(event, Error):
             logger.error('%s', event.message)
 
-    def finish(code: int, cancelled: bool) -> None:
+    def finish(code: int, cancelled: bool, _crashed: bool) -> None:
         qt.exit(0 if ready and not cancelled and code == 0 else 1)
 
     worker.received.connect(receive)

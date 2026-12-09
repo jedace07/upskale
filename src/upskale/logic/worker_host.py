@@ -15,7 +15,7 @@ from upskale.paths import MACOS_WORKER, is_compiled, uses_macos_sandbox
 if TYPE_CHECKING:
     from upskale.core.config import UpscaleRequest
 
-type WorkerMode = Literal['prepare', 'job', 'check-bundle']
+type WorkerMode = Literal['prepare', 'prepare-cpu', 'job', 'check-bundle']
 
 # Generous enough for a cold driver, short enough to surface a hung GPU probe
 PROBE_TIMEOUT_MS = 30_000
@@ -28,12 +28,13 @@ class WorkerHost(QObject):
     """Stream worker events without running native inference in the UI process.
 
     ``received`` carries a ``WorkerEvent``, ``diagnostic`` carries log text and
-    ``finished`` carries the exit code and whether the run was cancelled.
+    ``finished`` carries the exit code, whether the run was cancelled, and whether
+    native code crashed or hung, which usually means the GPU driver.
     """
 
     received = Signal(object)
     diagnostic = Signal(str)
-    finished = Signal(int, bool)
+    finished = Signal(int, bool, bool)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -44,11 +45,17 @@ class WorkerHost(QObject):
         self._buffer = b''
         self._cancelled = False
         self._timed_out = False
+        self._crashed = False
 
         # Only GPU probes are timed, a batch may legitimately run for hours
         self._probe_timeout = QTimer(self)
         self._probe_timeout.setSingleShot(True)
         self._probe_timeout.timeout.connect(self._timeout)
+
+    @property
+    def mode(self) -> WorkerMode | None:
+        """The mode of the current run, or of the last one once it has finished."""
+        return self._mode
 
     @property
     def running(self) -> bool:
@@ -69,6 +76,7 @@ class WorkerHost(QObject):
         self._buffer = b''
         self._cancelled = False
         self._timed_out = False
+        self._crashed = False
 
         process = QProcess(self)
         self._process = process
@@ -127,7 +135,7 @@ class WorkerHost(QObject):
                 continue
 
             # A setup run only starts its GPU probe once the model is in place
-            if self._mode == 'prepare' and isinstance(event, ModelReady):
+            if self._mode in {'prepare', 'prepare-cpu'} and isinstance(event, ModelReady):
                 self._probe_timeout.start(PROBE_TIMEOUT_MS)
 
             self.received.emit(event)
@@ -162,6 +170,7 @@ class WorkerHost(QObject):
         # A kill we asked for also counts as a crash, but is not one to report
         crashed = status == QProcess.ExitStatus.CrashExit
         if crashed and not self._cancelled and not self._timed_out:
+            self._crashed = True
             self.received.emit(Error(message='The native MNN worker crashed. See details below.'))
 
         self._finish(code)
@@ -174,4 +183,4 @@ class WorkerHost(QObject):
         self._probe_timeout.stop()
         self._process = None
         process.deleteLater()
-        self.finished.emit(code, self._cancelled)
+        self.finished.emit(code, self._cancelled, self._crashed or self._timed_out)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 from typing import TYPE_CHECKING
@@ -18,6 +19,11 @@ MACOS_WORKER = 'UpskaleWorker'
 def is_compiled() -> bool:
     """Whether this module is running inside the Nuitka application."""
     return '__compiled__' in globals()
+
+
+def is_source_checkout() -> bool:
+    """Whether this runs from source, where the developer builds the MNN runtime."""
+    return not is_compiled() and 'FLATPAK_ID' not in os.environ
 
 
 def uses_macos_sandbox() -> bool:

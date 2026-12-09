@@ -18,6 +18,7 @@ class UpscaleRequest(BaseModel):
     output_scale: float = Field(default=4.0, ge=0.1, le=4.0, allow_inf_nan=False)
     tile_size: int = Field(default=128, ge=16, le=1024)
     padding: int = Field(default=16, ge=0, le=128)
+    allow_gpu: bool = True
     job_id: UUID = Field(default_factory=uuid4)
     sandbox_bookmarks: tuple[str, ...] = ()
 

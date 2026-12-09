@@ -1,8 +1,11 @@
-"""GPU model execution, kept independent of Qt and image file handling."""
+"""Model execution on the GPU or the CPU, kept independent of Qt and image file handling."""
 
 from __future__ import annotations
 
+import logging
+import os
 import sys
+from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -14,12 +17,31 @@ from upskale.worker.runtime import activate_local_runtime
 if TYPE_CHECKING:
     from upskale.core.imaging import FloatImage
 
+logger = logging.getLogger(__name__)
+
 # MNN's session mode that keeps the chosen backend primary instead of falling back to CPU
 BACKEND_PRIMARY_MODE = 8
 
+# For GPU backends MNN reads numThread as tuning flags, this one is its wide tuning
+GPU_TUNING_WIDE = 4
+
 
 class InferenceError(RuntimeError):
-    """Model execution or GPU initialization failed."""
+    """Model execution or backend initialization failed."""
+
+
+@dataclass(frozen=True)
+class Backend:
+    """An MNN forward type the runner can execute the model on."""
+
+    name: str
+    forward_type: int
+    gpu: bool
+
+
+CPU = Backend('CPU', 0, gpu=False)
+METAL = Backend('Metal', 1, gpu=True)
+OPENCL = Backend('OpenCL', 3, gpu=True)
 
 
 def import_mnn() -> Any:
@@ -35,26 +57,20 @@ def _import_error_message(exc: ImportError) -> str:
     """Explain how to get a working runtime on this kind of install."""
     if is_compiled():
         return (
-            'The bundled GPU runtime could not be loaded. Reinstall Upskale and '
-            f'check the GPU driver. Native loader error: {exc}'
-        )
-
-    if sys.platform == 'darwin':
-        return (
-            'MNN could not be loaded. Install a macOS MNN runtime with Metal support. '
+            'The bundled MNN runtime could not be loaded. Reinstall Upskale. '
             f'Native loader error: {exc}'
         )
 
     return (
         "MNN could not be loaded. Run 'uv run python scripts/build_mnn.py' "
-        'to install the GPU runtime. '
+        'to build the runtime. '
         f'Native loader error: {exc}'
     )
 
 
-def gpu_backend() -> tuple[str, int]:
+def gpu_backend() -> Backend:
     """Select Metal on macOS and OpenCL elsewhere, without a user setting."""
-    return ('Metal', 1) if sys.platform == 'darwin' else ('OpenCL', 3)
+    return METAL if sys.platform == 'darwin' else OPENCL
 
 
 def gpu_available(mnn: Any) -> bool:
@@ -63,8 +79,7 @@ def gpu_available(mnn: Any) -> bool:
     MNN.nn does not expose a capability query. The legacy Interpreter static
     method is used only for this check; inference uses the maintained nn API.
     """
-    _, backend_id = gpu_backend()
-    runtime, supported = mnn.Interpreter.createRuntime(({'backend': backend_id},))
+    runtime, supported = mnn.Interpreter.createRuntime(({'backend': gpu_backend().forward_type},))
     available = bool(supported[0])
 
     # Release the probe runtime right away, it holds a GPU context
@@ -73,51 +88,53 @@ def gpu_available(mnn: Any) -> bool:
     return available
 
 
-def _unavailable_message(backend_name: str) -> str:
-    """Explain why the GPU backend failed to start on this kind of install."""
-    if is_compiled():
-        return (
-            f'{backend_name} could not initialize. Check that a compatible GPU '
-            'driver is installed, then retry setup.'
-        )
+def select_backend(mnn: Any, *, allow_gpu: bool = True) -> Backend:
+    """Prefer the platform's GPU backend and fall back to the CPU when it cannot start."""
+    if allow_gpu and gpu_available(mnn):
+        return gpu_backend()
+    return CPU
 
-    if sys.platform == 'darwin':
-        return (
-            'Metal could not initialize. A Metal-capable Mac and an MNN runtime '
-            'built with Metal support are required.'
-        )
 
-    return (
-        'OpenCL could not initialize. The standard MNN wheel omits OpenCL support. '
-        "Run 'uv run python scripts/build_mnn.py' to build a GPU runtime. "
-        'If already built, check the GPU driver and runtime diagnostics.'
-    )
+def open_runner(model_path: str, scale: int, *, allow_gpu: bool = True) -> MnnRunner:
+    """Load the model on the best backend that works, ending on the CPU."""
+    mnn = import_mnn()
+    backend = select_backend(mnn, allow_gpu=allow_gpu)
+
+    # The probe can pass while the model still fails to load on a broken driver
+    if backend.gpu:
+        try:
+            return MnnRunner(model_path, scale, backend)
+        except InferenceError:
+            logger.exception('%s could not load the model, using the CPU', backend.name)
+
+    return MnnRunner(model_path, scale, CPU)
 
 
 class MnnRunner:
     """Run a dynamic NCHW RGB model with MNN's Module/RuntimeManager API."""
 
-    def __init__(self, model_path: str, scale: int) -> None:
-        backend_name, backend_id = gpu_backend()
-
-        # Fail early with a useful message, MNN's own errors only say the backend is missing
-        self._mnn = import_mnn()
-        if not gpu_available(self._mnn):
-            raise InferenceError(_unavailable_message(backend_name))
-
+    def __init__(self, model_path: str, scale: int, backend: Backend) -> None:
+        self.backend = backend
+        import_mnn()
         self._expr = import_module('MNN.expr')
         self._scale = scale
 
+        # The CPU uses every core this process may run on, a GPU takes tuning flags instead
+        threads = GPU_TUNING_WIDE if backend.gpu else os.process_cpu_count() or 1
         nn = import_module('MNN.nn')
         self._runtime = nn.create_runtime_manager(
-            ({'backend': backend_id, 'precision': 'high', 'numThread': 4},)
+            ({'backend': backend.forward_type, 'precision': 'high', 'numThread': threads},)
         )
-        self._runtime.set_mode(BACKEND_PRIMARY_MODE)
+        if backend.gpu:
+            self._runtime.set_mode(BACKEND_PRIMARY_MODE)
 
         # Empty name lists let MNN discover the model's single input and output
         self._module = nn.load_module_from_file(
             model_path, [], [], runtime_manager=self._runtime, shape_mutable=True
         )
+        if self._module is None:
+            msg = f'{backend.name} could not load the model.'
+            raise InferenceError(msg)
         self._input_format = self._validate_model(model_path)
 
     def _validate_model(self, model_path: str) -> Any:
@@ -154,8 +171,14 @@ class MnnRunner:
         data = np.ascontiguousarray(pixels.transpose(2, 0, 1)[None])
         value = expr.const(data, list(data.shape), expr.NCHW, expr.float)
         value = expr.convert(value, self._input_format)
-        output = self._module.forward(value)
-        result = np.asarray(expr.convert(output, expr.NHWC).read(), dtype=np.float32)
+
+        # A failing backend surfaces as an arbitrary error or a missing output
+        try:
+            output = self._module.forward(value)
+            result = np.asarray(expr.convert(output, expr.NHWC).read(), dtype=np.float32)
+        except Exception as exc:
+            msg = f'{self.backend.name} could not run the model: {exc}'
+            raise InferenceError(msg) from exc
 
         # A wrong scale shows up here as a shape mismatch, not as garbage pixels
         height, width = pixels.shape[:2]
@@ -165,7 +188,7 @@ class MnnRunner:
             raise InferenceError(msg)
 
         if not np.isfinite(result).all():
-            msg = 'Model returned non-finite pixels; check the model and GPU driver.'
+            msg = f'Model returned non-finite pixels on {self.backend.name}.'
             raise InferenceError(msg)
 
         return np.clip(result[0], 0, 1)

@@ -90,7 +90,7 @@ def check_worker(application: Path, script: Path, log: Path) -> None:
                     msg = f'Installed application exited with {process.returncode}.'
                     raise RuntimeError(msg)
 
-                controls = inspect_ui(script, 'Upskale', 'Open diagnostics')
+                controls = inspect_ui(script, 'Upskale', 'Diagnostics')
                 diagnostics = '\n'.join(item['Value'] for item in controls)
 
                 # Any GPU result counts, hosted runners load MNN but have no OpenCL GPU

@@ -7,8 +7,9 @@ There is no model file picker or manual model configuration.
 Downloads for the current version are on the
 [releases page](https://github.com/jedace07/upskale/releases).
 
-The runtime automatically selects Metal on macOS and OpenCL on Linux and Windows;
-backend selection is internal. The macOS package targets Apple silicon.
+The runtime automatically selects Metal on macOS and OpenCL on Linux and Windows,
+and falls back to the CPU when the GPU backend cannot start or fails; backend
+selection is internal. The macOS package targets Apple silicon.
 
 ## Run
 
@@ -23,7 +24,7 @@ installs Upskale for the current user under `%LOCALAPPDATA%\Programs\Upskale`,
 creates Start menu and desktop shortcuts, and registers an uninstaller in Windows
 Settings. Launch **Upskale** from the Start menu. The app includes its dependencies,
 the OpenCL runtime and the enhancement model; Python is not required.
-Only a compatible GPU driver is needed. The installer displays the full
+A GPU driver with OpenCL makes upscaling faster, but is not required. The installer displays the full
 **Mozilla Public License 2.0** and installs its text alongside the application.
 
 ```bash
@@ -34,6 +35,7 @@ uv run upskale
 On first launch, the app downloads and verifies the 4.9 MB default model. It
 shows download progress and caches the model for offline use. Add images,
 choose the output size and folder, and upscale. GPU acceleration is automatic.
+Without a usable GPU, upscaling runs on the CPU, and the status bar says so.
 Use **Retry setup** in **Diagnostics** to retry model installation and check the runtime again.
 
 On a fresh development machine, build the GPU runtime once:
@@ -142,6 +144,12 @@ interface; it emits signals that the view model forwards to QML.
 
 Native inference runs in a separate child process, so a crashing GPU driver
 cannot take the app down and a batch can be cancelled even inside a native call.
+When the GPU backend fails, the work moves to the CPU, and the GPU stays unused
+until **Retry setup**. Setup probes the GPU and reports the CPU when it cannot
+start. A batch whose GPU fails to load the model, or returns broken pixels,
+continues on the CPU in the same worker. When native code crashes or the probe
+hangs, the desktop app repeats setup without the GPU, or reruns the unfinished
+images of the batch on the CPU.
 The desktop app sends the batch request as JSON on the worker's stdin, and the
 worker reports one JSON event per line on stdout. MNN prints its own logs to
 the same stream, so event lines carry a prefix and all other output goes to the
@@ -173,6 +181,8 @@ Qt the process runs on, as in the Flatpak; Kirigami found through
   resized directly without enhancement, model installation, or a GPU.
   Dimensions round to the nearest pixel, with a minimum of one pixel per side.
 - Padded tile inference, configurable tile size/padding, progress and cancellation.
+- GPU inference with automatic CPU fallback. On a 16-thread desktop CPU, a 1080p
+  image takes about twice as long at 4× as on the GPU.
 - A separate native inference process, preserving Qt responsiveness.
 - Static PNG, JPEG, WebP, TIFF and BMP input; 8-bit RGB/RGBA PNG output.
 - EXIF orientation and alpha preservation. Alpha uses Lanczos interpolation.
@@ -260,6 +270,9 @@ or unrestricted D-Bus permissions. The bundled model makes offline startup
 and processing possible without a host Python environment or a user-built MNN
 runtime. Host GPU drivers must still be available through Flatpak's graphics
 extensions; OpenCL availability depends on the driver's support in the sandbox.
+NVIDIA's extension includes its OpenCL driver. AMD and Intel GPUs get only Mesa's
+rusticl, which Mesa leaves disabled for their drivers, so they upscale on the
+CPU.
 
 ## Versioning and releases
 
@@ -400,8 +413,9 @@ uv build
 ```
 
 `uv run python scripts/smoke_test.py` checks software-rendered QML startup and
-a worker resize without a GPU. Add `--gpu` on a machine with the native MNN runtime
-to run one real inference tile. Hosted CI does not require OpenCL or Metal inference.
+a worker resize without a GPU. With the native MNN runtime, `--cpu` runs one real
+inference tile on the CPU and `--gpu` one on the GPU, failing if it fell back.
+Hosted CI does not require OpenCL or Metal inference.
 
 Pyright runs in strict mode over `src` and `scripts`. PySide6's bundled
 type stubs miss a few things, such as typed `Property` descriptors, so

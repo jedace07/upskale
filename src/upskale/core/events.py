@@ -36,11 +36,20 @@ class ModelReady(_Event):
 
 
 class RuntimeReady(_Event):
-    """Result of probing the GPU runtime."""
+    """Result of probing the runtime: the backend batches will start on."""
 
     event: Literal['runtime_ready'] = 'runtime_ready'
-    available: bool
+    backend: str
+    gpu: bool
     runtime_path: str | None = None
+
+
+class EngineReady(_Event):
+    """A batch loaded the model on this backend, sent again if it moves to the CPU."""
+
+    event: Literal['engine_ready'] = 'engine_ready'
+    backend: str
+    gpu: bool
 
 
 class Status(_Event):
@@ -105,6 +114,7 @@ type WorkerEvent = Annotated[
     ModelDownload
     | ModelReady
     | RuntimeReady
+    | EngineReady
     | Status
     | Started
     | Progress
