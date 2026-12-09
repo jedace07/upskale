@@ -49,10 +49,16 @@ ItemDelegate {
             text: thumbnail.status === Image.Error ? qsTr("No preview") :
                                                      root.labels[root.model.state]
                                                      || root.model.state
-            color: root.model.state === "Failed" ? Tokens.negativeTextColor : root.model.state === "Done"
-                                                   ? Tokens.positiveTextColor : root.highlighted
-                                                     ? root.palette.highlightedText :
-                                                       root.palette.placeholderText
+            // Status colors would be unreadable on the selection, so it uses its own text color
+            color: {
+                if (root.highlighted)
+                    return root.palette.highlightedText;
+                if (root.model.state === "Failed")
+                    return Tokens.negativeTextColor;
+                if (root.model.state === "Done")
+                    return Tokens.positiveTextColor;
+                return root.palette.placeholderText;
+            }
             font: Tokens.smallFont
         }
     }

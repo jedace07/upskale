@@ -261,7 +261,10 @@ flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakr
 
 `flatpak/io.github.jedace07.Upskale.metainfo.xml` holds the AppStream metadata
 shown by software centers. Add a `<release>` entry to it for each version bump.
-Check it and the built repository with Flathub's linter:
+Its screenshots, in `flatpak/screenshots/`, show real 4× results of photos from
+KDE's Plasma wallpapers, licensed under the LGPL-3.0: Evening Glow by Ian Hex,
+Fallen Leaf by Martin Klapetek, By the Water by Maciej Wiklo and Colorful Cups
+by Dmitri Popov. Check the metadata and the built repository with Flathub's linter:
 
 ```bash
 flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream flatpak/io.github.jedace07.Upskale.metainfo.xml
