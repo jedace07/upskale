@@ -99,11 +99,19 @@ On Windows the same data lives under `%LOCALAPPDATA%\upskale\`.
 
 ## Interface and native file selection
 
-The interface uses Qt Quick Controls with Material styling, shared light/dark
-theme tokens, a thumbnail queue, and an asynchronous before/after preview. Narrow
-windows move settings into a drawer; advanced tile controls and diagnostics are
-loaded on demand. Ctrl+O opens the image chooser. Arrow keys navigate the queue,
-and Delete removes the selected queue entry without deleting its files.
+The interface uses Qt Quick Controls in each platform's native style and follows
+the system's light or dark color scheme. It has a thumbnail queue and an
+asynchronous before/after preview. Narrow windows move settings into a drawer, and
+advanced tile controls are loaded on demand. Ctrl+O opens the image chooser.
+Arrow keys navigate the queue, and Delete removes the selected queue entry without
+deleting its files.
+
+The style is `org.kde.desktop` where Kirigami is installed alongside the running
+Qt, as in the Flatpak, `FluentWinUI3` on Windows and `macOS` on macOS. Other
+Linux systems get Qt's default, Fusion. `QT_QUICK_CONTROLS_STYLE` overrides the
+choice. Icons come from the desktop's icon theme by name. Windows and macOS have
+none, so the app bundles the few Breeze icons it uses, in light and dark
+variants, and Linux falls back to them for names its theme lacks.
 
 On Linux, the app selects Qt's `xdgdesktopportal` platform theme before creating
 `QGuiApplication`. QML `FileDialog` and `FolderDialog` use the native
@@ -139,9 +147,18 @@ worker reports one JSON event per line on stdout. MNN prints its own logs to
 the same stream, so event lines carry a prefix and all other output goes to the
 diagnostics panel. Both sides share the pydantic models in `core/events.py`.
 
-In `ui/qml/`, `Main.qml` wires together focused components for the workspace,
-comparison, queue, settings, dialogs, and status. The `components/` directory
-contains reusable controls and `Theme.qml` holds the color and typography tokens.
+In `ui/qml/`, the `Upskale.Views` module in `Upskale/Views/` holds the views
+every window shares: the workspace, comparison, queue, settings, status,
+diagnostics and file pickers. They use plain Qt Quick Controls and `palette`,
+never Kirigami, and take spacing and status colors from the `Tokens` singleton.
+`AppActions` defines every command once, with its text, icon and enabled state.
+
+A shell in `ui/qml/shells/` builds the window around those views. `ui/shell.py`
+chooses it at startup: `Plain.qml` is a Qt Quick Controls `ApplicationWindow`
+for Windows, macOS and development runs. A Kirigami shell for the Flatpak is
+planned. It will only be chosen when Kirigami was built for the Qt the process
+runs on, since Kirigami found through `QML_IMPORT_PATH` next to the PySide6
+wheel's Qt would crash. `UPSKALE_SHELL=plain` or `kirigami` overrides detection.
 
 ## Features and limits
 
@@ -373,7 +390,7 @@ uv run ruff check
 uv run ruff format --check
 uv run pyright
 uv run pyside6-project build
-uv run pyside6-qmllint -I . $(find "$PWD/src/upskale/ui/qml" -name '*.qml')
+uv run pyside6-qmllint -I . -I "$PWD/src/upskale/ui/qml" $(find "$PWD/src/upskale/ui/qml" -name '*.qml')
 uv build
 ```
 
@@ -396,10 +413,12 @@ The controller registers itself as the `Upskale` QML module at runtime.
 `pyside6-project build` writes matching `qmldir` and `.qmltypes` files to the
 ignored `Upskale/` folder, so qmllint and the QML language server know its
 properties, signals and slots. Rebuild after changing anything the controller
-exposes to QML, then lint. Pass `-I .` to `pyside6-qmlls` for the same view in an
-editor. qmllint gets absolute paths because with relative ones it fails to match
-`Theme.qml` to its `qmldir` entry and wrongly warns that the singleton is
-undeclared. Format with
+exposes to QML, then lint. The second import path finds `Upskale.Views`. Pass the
+same two `-I` paths to `pyside6-qmlls` for the same view in an editor. qmllint
+gets absolute paths because with relative ones it fails to match `Tokens.qml` to
+its `qmldir` entry and wrongly warns that the singleton is undeclared.
+After using a new `icon.name`, add it to `scripts/vendor_icons.py` and run that
+script on a system with the Breeze icon theme installed. Format with
 `uv run pyside6-qmlformat -i -W 100 $(find src/upskale/ui/qml -name '*.qml')`.
 
 Dependabot opens weekly updates for Python packages and GitHub Actions. Minor

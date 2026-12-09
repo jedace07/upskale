@@ -9,7 +9,6 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtGui import QGuiApplication, QIcon, QWindow
-from PySide6.QtQuickControls2 import QQuickStyle
 
 from upskale.core.events import Error, ModelReady, WorkerEvent
 from upskale.core.macos_sandbox import check_sandbox_write_denied
@@ -18,6 +17,8 @@ from upskale.logic.settings import Settings
 from upskale.logic.worker_host import WorkerHost
 from upskale.paths import is_compiled, uses_macos_sandbox
 from upskale.ui.dialogs import configure_file_portal
+from upskale.ui.icons import configure_icons
+from upskale.ui.shell import Shell, choose_shell, configure_style
 from upskale.ui.view import Ui
 from upskale.version import application_version
 
@@ -34,12 +35,18 @@ class Upskale:
     Constructors may only use parts built before them.
     """
 
-    def __init__(self, *, settings: QSettings | None = None, start_setup: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        settings: QSettings | None = None,
+        shell: Shell = Shell.PLAIN,
+        start_setup: bool = True,
+    ) -> None:
         # Order matters, each part may use the ones above it
         self.settings = Settings(settings)
         self.worker = WorkerHost()
         self.session = Session(self)
-        self.ui = Ui(self)
+        self.ui = Ui(self, shell)
 
         # Start setup once the event loop runs, so the window appears first
         if start_setup:
@@ -49,7 +56,6 @@ class Upskale:
         """Reap the worker and persist preferences; safe to call more than once."""
         self.worker.shutdown()
         self.session.save_settings()
-        self.ui.save_settings()
 
 
 def _check_packaged_worker(qt: QGuiApplication, worker: WorkerHost) -> int:
@@ -78,14 +84,15 @@ def _check_packaged_worker(qt: QGuiApplication, worker: WorkerHost) -> int:
 
 
 def run() -> int:
-    """Launch Material Qt Quick with native portal file dialogs on Linux."""
+    """Launch the native-styled Qt Quick shell with portal file dialogs on Linux."""
     sandboxed = uses_macos_sandbox()
     if sandboxed:
         os.environ['QV4_FORCE_INTERPRETER'] = '1'
 
-    # Both must be configured before the QGuiApplication exists
+    # The portal theme and the style must be configured before the QGuiApplication exists
     configure_file_portal()
-    QQuickStyle.setStyle('Material')
+    configure_style()
+    shell = choose_shell()
 
     qt = QGuiApplication(sys.argv)
     qt.setOrganizationName('Upskale')
@@ -100,10 +107,11 @@ def run() -> int:
     font = qt.font()
     font.setPointSizeF(max(MIN_FONT_SIZE, font.pointSizeF()))
     qt.setFont(font)
+    configure_icons()
 
     # Packaging checks that QML loads without starting model setup
     startup_check = os.environ.get('UPSKALE_STARTUP_CHECK') == '1'
-    app = Upskale(start_setup=not startup_check)
+    app = Upskale(shell=shell, start_setup=not startup_check)
     engine = app.ui.load()
 
     # No root object means the QML failed to load, the errors are already logged

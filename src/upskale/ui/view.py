@@ -14,19 +14,21 @@ from upskale.ui.preview import PreviewProvider
 
 if TYPE_CHECKING:
     from upskale.application import Upskale
+    from upskale.ui.shell import Shell
 
 QML = Path(__file__).parent / 'qml'
 
 
 class Ui:
-    """Own the QML view model and create engines that display it."""
+    """Own the QML view model and create engines that display it in the chosen shell."""
 
-    def __init__(self, app: Upskale) -> None:
+    def __init__(self, app: Upskale, shell: Shell) -> None:
         self.app = app
+        self.shell = shell
         self.controller = AppController(app)
 
     def load(self) -> QQmlApplicationEngine:
-        """Load the packaged QML workspace with the typed view model."""
+        """Load the shell's window around the shared views with the typed view model."""
         engine = QQmlApplicationEngine()
 
         # The engine owns the controller so QML never outlives its view model
@@ -35,10 +37,6 @@ class Ui:
         engine.addImportPath(str(QML))
         engine.addImageProvider(PREVIEW_PROVIDER, PreviewProvider())
         engine.setInitialProperties({'controller': self.controller})
-        engine.load(QUrl.fromLocalFile(str(QML / 'Main.qml')))
+        engine.load(QUrl.fromLocalFile(str(QML / 'shells' / self.shell.filename)))
 
         return engine
-
-    def save_settings(self) -> None:
-        """Persist preferences owned by the interface."""
-        self.controller.save_settings()
