@@ -9,6 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuickControls2 import QQuickStyle
 
 logger = logging.getLogger(__name__)
@@ -75,3 +76,24 @@ def configure_style() -> None:
         return
 
     QQuickStyle.setStyle(style)
+
+
+def uses_kde_style() -> bool:
+    """Whether controls are drawn by KDE's desktop style, which follows the desktop's fonts."""
+    return QQuickStyle.name() == 'org.kde.desktop'
+
+
+def create_application(arguments: list[str]) -> QGuiApplication:
+    """Create the Qt application the selected style needs.
+
+    KDE's desktop style draws its controls with a widget style such as Breeze,
+    which only a QApplication provides; without one it falls back to Fusion.
+    Every other style needs only a QGuiApplication.
+    """
+    if uses_kde_style():
+        # Imported here, so the Windows and macOS packages never need QtWidgets
+        from PySide6.QtWidgets import QApplication
+
+        return QApplication(arguments)
+
+    return QGuiApplication(arguments)

@@ -234,17 +234,22 @@ and SDK system-wide:
 ```bash
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --system flathub org.flatpak.Builder
-flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 --repo=flatpak-repo --install flatpak-build flatpak/io.github.jedace07.Upskale.yaml
+flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 \
+  --mirror-screenshots-url=https://dl.flathub.org/media/ --compose-url-policy=full \
+  --repo=flatpak-repo --install flatpak-build flatpak/io.github.jedace07.Upskale.yaml
 flatpak run io.github.jedace07.Upskale
 ```
 
 All build dependencies and the resulting app use the system installation.
-Omit `--install` to build and export locally without installing the app.
+Omit `--install` to build and export locally without installing the app. The
+screenshot options make the build store screenshots the way Flathub's builders
+do; without them, the repository lint reports the screenshots as not mirrored.
 The manifest includes Python 3.13 wheels for x86_64 and aarch64. To export a
 single-file bundle after building:
 
 ```bash
-flatpak build-bundle flatpak-repo upskale.flatpak io.github.jedace07.Upskale
+flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+  flatpak-repo upskale-x86_64.flatpak io.github.jedace07.Upskale
 ```
 
 `flatpak/io.github.jedace07.Upskale.metainfo.xml` holds the AppStream metadata
