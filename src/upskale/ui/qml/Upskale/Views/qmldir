@@ -1,0 +1,15 @@
+module Upskale.Views
+singleton Tokens 1.0 Tokens.qml
+AdvancedSettings 1.0 AdvancedSettings.qml
+AppActions 1.0 AppActions.qml
+ComparisonView 1.0 ComparisonView.qml
+DiagnosticsView 1.0 DiagnosticsView.qml
+EmptyState 1.0 EmptyState.qml
+FilePickers 1.0 FilePickers.qml
+QueueDelegate 1.0 QueueDelegate.qml
+QueuePanel 1.0 QueuePanel.qml
+ScaleSettings 1.0 ScaleSettings.qml
+SectionHeading 1.0 SectionHeading.qml
+SettingsPanel 1.0 SettingsPanel.qml
+StatusView 1.0 StatusView.qml
+Workspace 1.0 Workspace.qml

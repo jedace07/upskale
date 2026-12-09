@@ -64,7 +64,7 @@ def compile_bundle(staging: Path, native: Path) -> Path:
     ensure_default_model(directory=staging / 'models')
     notices = staging / 'notices'
     copy_dependency_licenses(notices)
-    for library in ('MNN', 'Qt'):
+    for library in ('Breeze', 'MNN', 'Qt'):
         source_license = PROJECT / 'packaging' / 'windows' / 'licenses' / library
         shutil.copytree(source_license, notices / library, dirs_exist_ok=True)
     shutil.copy2(PROJECT / 'LICENSE', notices / 'Upskale.txt')
@@ -85,6 +85,7 @@ def compile_bundle(staging: Path, native: Path) -> Path:
             '--include-module=_mnncengine',
             '--include-distribution-metadata=upskale',
             '--include-data-dir=upskale/ui/qml=upskale/ui/qml',
+            '--include-data-dir=upskale/ui/icons=upskale/ui/icons',
             '--include-data-dir=models=models',
             '--include-data-dir=notices=notices',
             # The default executable name, Upskale, clashes with the upskale package folder

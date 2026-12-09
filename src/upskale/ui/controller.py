@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Property, QAbstractItemModel, QObject, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtCore import Property, QAbstractItemModel, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtQml import QmlElement, QmlUncreatable
 
 from upskale.logic.image_queue import preview_url
@@ -26,14 +26,11 @@ DEFAULT_RESULT_SCALE = 4.0
 # A typical photo shape, used while nothing is selected
 DEFAULT_ASPECT = 1.5
 
-# Matches the floor the application applies to the system font
-MIN_FONT_SIZE = 12
-
 
 @QmlElement
 @QmlUncreatable('The application creates its controller')
 class AppController(QObject):
-    """Expose session state and actions to QML; holds no state of its own but the theme.
+    """Expose session state and actions to QML; holds no state of its own.
 
     Writable properties use Property's explicit getter/setter form, because
     strict pyright reports the ``@x.setter`` pattern as a redeclaration.
@@ -54,14 +51,6 @@ class AppController(QObject):
         session.settingsChanged.connect(self.settingsChanged)
         session.selectionChanged.connect(self.selectionChanged)
         session.diagnosticsChanged.connect(self.diagnosticsChanged)
-
-        # Follow the desktop's color scheme until the user picks a theme
-        default_dark = QGuiApplication.styleHints().colorScheme() != Qt.ColorScheme.Light
-        self._dark = app.settings.get('darkTheme', default_dark)
-
-    def save_settings(self) -> None:
-        """Persist the theme, the only preference the UI owns."""
-        self.app.settings.set('darkTheme', self._dark)
 
     # Queue and status
 
@@ -104,10 +93,6 @@ class AppController(QObject):
     @Property(str, notify=diagnosticsChanged)
     def diagnostics(self) -> str:
         return '\n'.join(self.app.session.logs)
-
-    @Property(float, constant=True)
-    def bodyFontSize(self) -> float:
-        return max(MIN_FONT_SIZE, QGuiApplication.font().pointSizeF())
 
     # Selection
 
@@ -188,16 +173,6 @@ class AppController(QObject):
         self.app.session.padding = value
 
     padding = Property(int, _padding, _set_padding, notify=settingsChanged)
-
-    def _dark_theme(self) -> bool:
-        return self._dark
-
-    def _set_dark_theme(self, value: bool) -> None:
-        if value != self._dark:
-            self._dark = value
-            self.settingsChanged.emit()
-
-    darkTheme = Property(bool, _dark_theme, _set_dark_theme, notify=settingsChanged)
 
     # Actions
 

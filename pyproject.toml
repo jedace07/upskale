@@ -40,8 +40,8 @@ windows-build = [
 upskale = "upskale.__main__:main"
 
 [tool.pyside6-project]
-# The entry point, the module declaring QML types and one QML file, for QML tooling metadata
-files = ["src/upskale/__main__.py", "src/upskale/ui/controller.py", "src/upskale/ui/qml/Main.qml"]
+# The entry point, the module declaring QML types and one shell, for QML tooling metadata
+files = ["src/upskale/__main__.py", "src/upskale/ui/controller.py", "src/upskale/ui/qml/shells/Plain.qml"]
 
 [tool.pyright]
 typeCheckingMode = "strict"

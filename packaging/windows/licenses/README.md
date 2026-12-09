@@ -18,6 +18,12 @@ licensed under Apache License 2.0. `MNN/LICENSE` is copied from the pinned MNN
 3.6.2 source revision used by the build:
 https://github.com/alibaba/MNN/tree/7e3c6fb5225d3ccf22807ee641332669df34650d
 
+The fallback icons in `upskale/ui/icons/` come from KDE's Breeze icon theme,
+copyright Uri Herrera and other contributors, and are licensed under the GNU
+Lesser General Public License version 3 or later; its text is in `Qt/`.
+`Breeze/COPYING-ICONS` is the theme's notice, which also sits beside the icons.
+Source: https://invent.kde.org/frameworks/breeze-icons
+
 The Qt license texts are from the SPDX license list v3.27.0:
 https://github.com/spdx/license-list-data/tree/v3.27.0/text
 
