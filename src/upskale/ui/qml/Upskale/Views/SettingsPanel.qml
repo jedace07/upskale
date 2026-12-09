@@ -37,6 +37,15 @@ ScrollView {
                 if (!readOnly)
                     root.controller.outputDirectory = text;
             }
+            // Show where the path starts while it is not being edited
+            onTextChanged: {
+                if (!activeFocus)
+                    cursorPosition = 0;
+            }
+            onActiveFocusChanged: {
+                if (!activeFocus)
+                    cursorPosition = 0;
+            }
         }
         Button {
             Layout.fillWidth: true

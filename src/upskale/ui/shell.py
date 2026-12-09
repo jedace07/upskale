@@ -49,17 +49,9 @@ def choose_shell() -> Shell:
         except ValueError:
             logger.warning('Ignoring unknown %s value %r', SHELL_VARIABLE, requested)
         else:
-            return _supported(shell)
+            return shell
 
-    return _supported(Shell.KIRIGAMI if kirigami_available() else Shell.PLAIN)
-
-
-def _supported(shell: Shell) -> Shell:
-    """Fall back to the plain shell until the Kirigami shell exists."""
-    if shell is Shell.KIRIGAMI:
-        logger.debug('Kirigami is available, but there is no Kirigami shell yet')
-        return Shell.PLAIN
-    return shell
+    return Shell.KIRIGAMI if kirigami_available() else Shell.PLAIN
 
 
 def configure_style() -> None:
