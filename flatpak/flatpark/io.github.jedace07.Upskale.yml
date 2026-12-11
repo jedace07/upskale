@@ -1,0 +1,66 @@
+# FlatPark's package: repackages the Linux release tarball that scripts/package_linux.py
+# builds from flatpak/io.github.jedace07.Upskale.yaml, without building anything here
+app-id: io.github.jedace07.Upskale
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+# PySide6 built against the runtime's Qt, so Kirigami and the app share one Qt
+base: io.qt.PySide.BaseApp
+base-version: '6.11'
+command: upskale
+
+finish-args:
+  # Main window: Wayland with X11 fallback, and shared IPC for X11
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  # GPU rendering, and OpenCL for upscaling on the GPU
+  - --device=dri
+  # Files dragged in from a file manager arrive as plain host paths, so images and
+  # output folders in the home folder and on external drives need direct access
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  # The release tree holds Upskale, its Python packages, MNN and the model
+  - --env=PYTHONPATH=/app/extra/upskale/lib/python3.13/site-packages
+  - --env=UPSKALE_MODEL_DIR=/app/extra/upskale/share/upskale/models
+
+build-options:
+  env:
+    # Read by the BaseApp cleanup script, the app never uses Qt WebEngine
+    BASEAPP_REMOVE_WEBENGINE: '1'
+
+# Drops the BaseApp's PySide tools, build packages, WebEngine and development files
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+
+modules:
+  - name: upskale
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 apply_extra.sh /app/bin/apply_extra
+      - install -Dm755 upskale.sh /app/bin/upskale
+      - install -Dm644 io.github.jedace07.Upskale.desktop /app/share/applications/io.github.jedace07.Upskale.desktop
+      - install -Dm644 io.github.jedace07.Upskale.metainfo.xml /app/share/metainfo/io.github.jedace07.Upskale.metainfo.xml
+      - install -Dm644 io.github.jedace07.Upskale.svg /app/share/icons/hicolor/scalable/apps/io.github.jedace07.Upskale.svg
+    sources:
+      # BEGIN MANAGED EXTRA-DATA
+      - type: extra-data
+        filename: upskale.tar.gz
+        only-arches:
+          - x86_64
+        url: https://github.com/jedace07/upskale/releases/download/v1.0.0/upskale-linux-x86_64.tar.gz
+        sha256: '0d4a1e419e95758c6c356a546d6b10ba272666bb1d440c5a939110e940f84536'
+        size: 32274965
+      # END MANAGED EXTRA-DATA
+      - type: file
+        path: apply_extra.sh
+      - type: file
+        path: upskale.sh
+      - type: file
+        path: io.github.jedace07.Upskale.desktop
+      - type: file
+        path: io.github.jedace07.Upskale.metainfo.xml
+      - type: file
+        path: io.github.jedace07.Upskale.svg
