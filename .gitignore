@@ -14,6 +14,8 @@ aqtinstall.log
 .flatpak-builder/
 flatpak-build/
 flatpak-repo/
+flatpak-lint-build/
+flatpak-lint-repo/
 *.flatpak
 
 # QML tooling metadata from pyside6-project build

@@ -222,7 +222,10 @@ the Flatpak's Qt, PySide6 and Python versions; `uv.lock` sets them everywhere
 else. The build drops the base app's unused WebEngine and development files,
 builds the pinned MNN runtime with OpenCL, and bundles the verified enhancement
 model. The other Python dependencies are downloaded from the pinned sources in
-`flatpak/python-dependencies.yaml`.
+`flatpak/python-dependencies.yaml`. Upskale, those dependencies, MNN and the
+model install in their own `/app/upskale` tree, which `flatpak/upskale.sh`
+starts through `PYTHONPATH`. That tree is the Linux release tarball FlatPark's
+package uses, as described under [FlatPark](#flatpark).
 
 `flatpak/python-dependencies.yaml` and `flatpak/uv.yaml` are generated. After
 changing `uv.lock`, `.python-version` or the `uv_build` requirement, regenerate
@@ -239,19 +242,16 @@ Flathub, then build and install. The builder installs the required runtime
 and SDK system-wide:
 
 ```bash
-flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --system flathub org.flatpak.Builder
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install flathub org.flatpak.Builder
 flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 \
-  --mirror-screenshots-url=https://dl.flathub.org/media/ --compose-url-policy=full \
   --repo=flatpak-repo --install flatpak-build flatpak/io.github.jedace07.Upskale.yaml
 flatpak run io.github.jedace07.Upskale
 ```
 
 All build dependencies and the resulting app use the system installation.
 Omit `--install` to build and export locally without installing the app. The
-screenshot options make the build store screenshots the way Flathub's builders
-do; without them, the repository lint reports the screenshots as not mirrored.
-The manifest includes Python 3.13 wheels for x86_64 and aarch64. To export a
+manifest includes Python 3.13 wheels for x86_64 and aarch64. To export a
 single-file bundle after building:
 
 ```bash
@@ -264,11 +264,22 @@ shown by software centers. Add a `<release>` entry to it for each version bump.
 Its screenshots, in `flatpak/screenshots/`, show real 4× results of photos from
 KDE's Plasma wallpapers, licensed under the LGPL-3.0: Evening Glow by Ian Hex,
 Fallen Leaf by Martin Klapetek, By the Water by Maciej Wiklo and Colorful Cups
-by Dmitri Popov. Check the metadata and the built repository with Flathub's linter:
+by Dmitri Popov. Check the metadata with Flathub's linter:
 
 ```bash
 flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream flatpak/io.github.jedace07.Upskale.metainfo.xml
-flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-repo
+```
+
+The repository lint expects icons and screenshots mirrored the way Flathub's
+builders store them, so lint a separate build made with the screenshot options.
+That build points software centers at Flathub's media server, where Upskale's
+files do not exist yet, so never install or bundle it:
+
+```bash
+flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 \
+  --mirror-screenshots-url=https://dl.flathub.org/media/ --compose-url-policy=full \
+  --repo=flatpak-lint-repo flatpak-lint-build flatpak/io.github.jedace07.Upskale.yaml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-lint-repo
 ```
 
 The app has read and write access to the home folder and to external drives
@@ -289,6 +300,32 @@ extensions; OpenCL availability depends on the driver's support in the sandbox.
 NVIDIA's extension includes its OpenCL driver. AMD and Intel GPUs get only Mesa's
 rusticl, which Mesa leaves disabled for their drivers, so they upscale on the
 CPU.
+
+### FlatPark
+
+Upskale targets [FlatPark](https://flatpark.org/) rather than Flathub.
+FlatPark builds nothing from source: its package downloads a release asset at
+install time as Flatpak extra-data. `flatpak/flatpark/` holds that package:
+its manifest, `flatpark.yml`, the `apply_extra.sh` that unpacks the tarball to
+`/app/extra/upskale`, and the `resolve-update.sh` that FlatPark's updater runs
+to find new releases. It shares the wrapper, desktop entry, metadata and icon
+with the source manifest.
+
+For each stable release, build the tarball and pin it in the package:
+
+```bash
+uv run python scripts/package_linux.py
+```
+
+The script builds the source manifest into `build/flatpak-payload` without
+installing it, packs `/app/upskale` as `dist/upskale-linux-x86_64.tar.gz`, pins
+its release URL, checksum and size in the package manifest, and gathers the
+whole package in `dist/flatpark/io.github.jedace07.Upskale/`. Attach the tarball
+to the GitHub release unchanged, because the pin covers its exact bytes. Copy
+the gathered directory to `registry/` in a FlatPark fork for the first
+submission; after that, FlatPark's updater finds new releases on its own. The
+tarball only runs on the KDE runtime branch and PySide base app the manifests
+name, and only on x86_64. `resolve-update.sh` needs `curl` and `jq`.
 
 ## Versioning and releases
 
@@ -378,7 +415,7 @@ application files and shortcuts while preserving per-user preferences and data.
 Install a downloaded Flatpak with:
 
 ```bash
-flatpak install --user upskale-x86_64.flatpak
+flatpak install ./upskale-x86_64.flatpak
 ```
 
 On macOS, unzip `upskale-macos-arm64.zip` and move `Upskale.app` to
