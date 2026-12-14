@@ -270,18 +270,6 @@ by Dmitri Popov. Check the metadata with Flathub's linter:
 flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream flatpak/io.github.jedace07.Upskale.metainfo.xml
 ```
 
-The repository lint expects icons and screenshots mirrored the way Flathub's
-builders store them, so lint a separate build made with the screenshot options.
-That build points software centers at Flathub's media server, where Upskale's
-files do not exist yet, so never install or bundle it:
-
-```bash
-flatpak run org.flatpak.Builder --system --install-deps-from=flathub --force-clean --jobs=4 \
-  --mirror-screenshots-url=https://dl.flathub.org/media/ --compose-url-policy=full \
-  --repo=flatpak-lint-repo flatpak-lint-build flatpak/io.github.jedace07.Upskale.yaml
-flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-lint-repo
-```
-
 The app has read and write access to the home folder and to external drives
 under `/media`, `/run/media` and `/mnt`, because files dragged in from a file
 manager arrive as plain paths the sandbox must be able to open. Other locations
@@ -304,28 +292,21 @@ CPU.
 ### FlatPark
 
 Upskale targets [FlatPark](https://flatpark.org/) rather than Flathub.
-FlatPark builds nothing from source: its package downloads a release asset at
-install time as Flatpak extra-data. `flatpak/flatpark/` holds that package:
-its manifest, `flatpark.yml`, the `apply_extra.sh` that unpacks the tarball to
-`/app/extra/upskale`, and the `resolve-update.sh` that FlatPark's updater runs
-to find new releases. It shares the wrapper, desktop entry, metadata and icon
-with the source manifest.
+FlatPark builds nothing from source: its registry package (maintained in
+`flatpark/flatpark`) downloads a release asset at install time as Flatpak
+extra-data.
 
-For each stable release, build the tarball and pin it in the package:
+For each stable release, build the Linux tarball:
 
 ```bash
 uv run python scripts/package_linux.py
 ```
 
 The script builds the source manifest into `build/flatpak-payload` without
-installing it, packs `/app/upskale` as `dist/upskale-linux-x86_64.tar.gz`, pins
-its release URL, checksum and size in the package manifest, and gathers the
-whole package in `dist/flatpark/io.github.jedace07.Upskale/`. Attach the tarball
-to the GitHub release unchanged, because the pin covers its exact bytes. Copy
-the gathered directory to `registry/` in a FlatPark fork for the first
-submission; after that, FlatPark's updater finds new releases on its own. The
-tarball only runs on the KDE runtime branch and PySide base app the manifests
-name, and only on x86_64. `resolve-update.sh` needs `curl` and `jq`.
+installing it, packs `/app/upskale` as `dist/upskale-linux-x86_64.tar.gz`, and
+logs its byte size and SHA-256. Attach the tarball to the GitHub release
+unchanged. It only runs on the KDE runtime branch and PySide base app the
+manifest names, and only on x86_64.
 
 ## Versioning and releases
 
@@ -460,8 +441,8 @@ uv run ruff check
 uv run ruff format --check
 uv run pyright
 uv run pyside6-project build
-uv run pyside6-qmllint -I . -I "$PWD/src/upskale/ui/qml" $(find "$PWD/src/upskale/ui/qml" -name '*.qml' ! -name Kirigami.qml)
-flatpak run --command=qmllint --filesystem=home org.kde.Sdk//6.11 -I "$PWD" -I "$PWD/src/upskale/ui/qml" "$PWD/src/upskale/ui/qml/shells/Kirigami.qml"
+uv run pyside6-qmllint -I . -I "$PWD/src/upskale/ui/qml" $(find "$PWD/src/upskale/ui/qml" -name '*.qml' ! -name Kirigami.qml ! -path '*/shells/kde/*')
+flatpak run --command=qmllint --filesystem=home org.kde.Sdk//6.11 -I "$PWD" -I "$PWD/src/upskale/ui/qml" "$PWD/src/upskale/ui/qml/shells/Kirigami.qml" "$PWD/src/upskale/ui/qml/shells/kde/"*.qml
 uv build
 ```
 
