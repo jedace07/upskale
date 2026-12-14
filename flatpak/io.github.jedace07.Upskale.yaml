@@ -93,12 +93,12 @@ modules:
           - .venv
           - .flatpak-builder
           - .ruff_cache
+          - Upskale
           - build
           - dist
           - flatpak-build
           - flatpak-repo
-          - flatpak-lint-build
-          - flatpak-lint-repo
+          - '*.flatpak'
       - type: file
         url: https://raw.githubusercontent.com/Lucchetto/Real-ESRGAN-models/095c5d0cf5ae6bd23e7d6b046cac5f63e8b4ecc8/realesr-general-x4v3.mnn
         sha256: 4a8999e30500cd550cc807b53a6af8153390aa39bdc61b2fe53b20c2141dc442

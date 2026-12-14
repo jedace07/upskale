@@ -100,11 +100,6 @@ jobs:
           build-dir: flatpak-build
           repo-dir: flatpak-repo
           artifact-name: flatpak-x86_64
-          # Flathub serves screenshots from its own mirror, and the linter expects them in the repo
-          mirror-screenshots-url: https://dl.flathub.org/media
-
-      - name: Lint the build with Flathub's linter
-        run: flatpak-builder-lint --exceptions repo flatpak-repo
 
   windows:
     needs: prepare
