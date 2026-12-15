@@ -1,7 +1,7 @@
 """Isolated native inference process reporting typed events on stdout.
 
-MNN may log to stdout and a faulty GPU driver can crash native code. Keeping it
-outside Qt's process preserves UI responsiveness and allows immediate cancel.
+ncnn logs device details to stderr and a faulty GPU driver can crash native code.
+Keeping it outside Qt's process preserves UI responsiveness and allows immediate cancel.
 """
 
 from __future__ import annotations
@@ -32,19 +32,19 @@ from upskale.core.events import (
 )
 from upskale.core.imaging import load_image, save_output, upscale_image
 from upskale.core.macos_sandbox import check_sandbox_write_denied, resolve_bookmarks
-from upskale.core.models import DEFAULT_MODEL, ensure_default_model
+from upskale.core.models import DEFAULT_MODEL, ModelPaths, ensure_default_model
 from upskale.paths import uses_macos_sandbox
 from upskale.worker.engine import (
     CPU,
     InferenceError,
-    MnnRunner,
-    import_mnn,
+    NcnnRunner,
+    import_ncnn,
     open_runner,
     select_backend,
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ USAGE = (
 
 
 def emit(event: WorkerEvent) -> None:
-    """Write one event, starting a fresh line in case MNN left one unfinished."""
+    """Write one event, starting a fresh line in case native code left one unfinished."""
     print('\n' + encode(event), flush=True)
 
 
@@ -63,50 +63,54 @@ def run_batch(request: UpscaleRequest) -> int:
     request.output_dir.mkdir(parents=True, exist_ok=True)
 
     # Downscaling and plain resizing never need the model, so only load it to enlarge
-    model_path = None
-    runner = None
-    if request.output_scale > 1:
-        model_path = str(prepare_model())
-        emit(Status(message='Preparing enhancement…'))
-        runner = open_runner(model_path, DEFAULT_MODEL.scale, allow_gpu=request.allow_gpu)
-        _announce(runner)
+    model: ModelPaths | None = None
+    runner: NcnnRunner | None = None
+    try:
+        if request.output_scale > 1:
+            model = prepare_model()
+            emit(Status(message='Preparing enhancement…'))
+            runner = open_runner(model, DEFAULT_MODEL.scale, allow_gpu=request.allow_gpu)
+            _announce(runner)
 
-    failed = 0
-    for index, path in enumerate(request.images):
-        emit(Started(index=index, source=path))
+        failed = 0
+        for index, path in enumerate(request.images):
+            emit(Started(index=index, source=path))
 
-        # One bad image must not stop the batch, so it is reported and skipped
-        try:
-            image = load_image(path)
-            result, runner = _upscale(image, runner, model_path, request, index)
-            destination = save_output(
-                result, path, request.output_dir, request.output_scale, request.staging_path
-            )
-        except Exception as exc:
-            logger.exception('Failed to upscale %s', path)
-            failed += 1
-            emit(ImageError(index=index, message=str(exc)))
-        else:
-            emit(
-                Saved(
-                    index=index,
-                    source=path,
-                    output=destination,
-                    output_scale=request.output_scale,
+            # One bad image must not stop the batch, so it is reported and skipped
+            try:
+                image = load_image(path)
+                result, runner = _upscale(image, runner, model, request, index)
+                destination = save_output(
+                    result, path, request.output_dir, request.output_scale, request.staging_path
                 )
-            )
+            except Exception as exc:
+                logger.exception('Failed to upscale %s', path)
+                failed += 1
+                emit(ImageError(index=index, message=str(exc)))
+            else:
+                emit(
+                    Saved(
+                        index=index,
+                        source=path,
+                        output=destination,
+                        output_scale=request.output_scale,
+                    )
+                )
 
-    emit(Complete(succeeded=len(request.images) - failed, failed=failed))
-    return 1 if failed else 0
+        emit(Complete(succeeded=len(request.images) - failed, failed=failed))
+        return 1 if failed else 0
+    finally:
+        if runner is not None:
+            runner.close()
 
 
 def _upscale(
     image: Image.Image,
-    runner: MnnRunner | None,
-    model_path: str | None,
+    runner: NcnnRunner | None,
+    model: ModelPaths | None,
     request: UpscaleRequest,
     index: int,
-) -> tuple[Image.Image, MnnRunner | None]:
+) -> tuple[Image.Image, NcnnRunner | None]:
     """Resize one image, moving to the CPU if the GPU fails, and return the runner to keep."""
     resize = partial(
         upscale_image,
@@ -120,47 +124,48 @@ def _upscale(
     try:
         result = resize(image, runner)
     except InferenceError:
-        if runner is None or model_path is None or not runner.backend.gpu:
+        if runner is None or model is None or not runner.backend.gpu:
             raise
 
         # A GPU that fails mid-batch stays out of it, this image and the rest use the CPU
         logger.exception('%s failed, finishing the batch on the CPU', runner.backend.name)
-        runner = MnnRunner(model_path, DEFAULT_MODEL.scale, CPU)
+        runner.close()
+        runner = NcnnRunner(model, DEFAULT_MODEL.scale, CPU)
         _announce(runner)
         result = resize(image, runner)
 
     return result, runner
 
 
-def _announce(runner: MnnRunner) -> None:
+def _announce(runner: NcnnRunner) -> None:
     """Tell the desktop app which backend the batch now runs on."""
     emit(EngineReady(backend=runner.backend.name, gpu=runner.backend.gpu))
 
 
-def prepare_model() -> Path:
+def prepare_model() -> ModelPaths:
     """Install or verify the default model, reporting download progress."""
-    path = ensure_default_model(
+    paths = ensure_default_model(
         progress=lambda done, total: emit(ModelDownload(done=done, total=total))
     )
     emit(ModelReady())
 
-    return path
+    return paths
 
 
 def probe_runtime(*, allow_gpu: bool = True) -> None:
-    """Load MNN and report the backend batches will start on, the GPU if it initializes."""
-    mnn = import_mnn()
-    backend = select_backend(mnn, allow_gpu=allow_gpu)
-    emit(RuntimeReady(backend=backend.name, gpu=backend.gpu, runtime_path=mnn.__file__))
+    """Load ncnn and report the backend batches will start on, Vulkan if a GPU initializes."""
+    ncnn = import_ncnn()
+    backend = select_backend(ncnn, allow_gpu=allow_gpu)
+    emit(RuntimeReady(backend=backend.name, gpu=backend.gpu, runtime_path=ncnn.__file__))
 
 
 def _tile_progress(index: int, done: int, total: int) -> None:
     emit(Progress(index=index, done=done, total=total))
 
 
-def run(arguments: list[str]) -> int:
+def run(arguments: Sequence[str]) -> int:
     """Run one worker mode and return the process exit code."""
-    match arguments:
+    match list(arguments):
         case ['--prepare']:
             prepare_model()
             probe_runtime()
@@ -175,7 +180,7 @@ def run(arguments: list[str]) -> int:
         case ['--check-bundle'] if uses_macos_sandbox():
             check_sandbox_write_denied()
             ensure_default_model()
-            import_mnn()
+            import_ncnn()
             emit(ModelReady())
             return 0
 
@@ -193,7 +198,7 @@ def run(arguments: list[str]) -> int:
 
 def main() -> int:
     """Run the mode named on the command line, reporting any failure as an event."""
-    # Logs go to stderr so stdout carries only events and MNN's own output
+    # Logs go to stderr so stdout carries only events and any unexpected native output
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
 
     # Refuse decompression bombs outright instead of only warning about them

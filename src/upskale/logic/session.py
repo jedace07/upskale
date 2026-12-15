@@ -27,7 +27,7 @@ from upskale.core.events import (
 from upskale.core.imaging import SUPPORTED_SUFFIXES
 from upskale.core.macos_sandbox import share_job_paths
 from upskale.logic.image_queue import EntryState, ImageQueue, QueueEntry
-from upskale.paths import is_source_checkout, uses_macos_sandbox
+from upskale.paths import uses_macos_sandbox
 
 if TYPE_CHECKING:
     from upskale.application import Upskale
@@ -420,11 +420,9 @@ class Session(QObject):
             self.log(f'GPU runtime: ready, using {backend}')
         else:
             self.log('GPU runtime: unavailable, upscaling runs on the CPU')
-            if is_source_checkout():
-                self.log('For a GPU runtime, run: uv run python scripts/build_mnn.py')
 
         if runtime_path:
-            self.log(f'MNN runtime: {runtime_path}')
+            self.log(f'ncnn runtime: {runtime_path}')
 
     def _apply_engine(self, backend: str, gpu: bool) -> None:
         """Record the backend a batch runs on, dropping a GPU it had to leave."""

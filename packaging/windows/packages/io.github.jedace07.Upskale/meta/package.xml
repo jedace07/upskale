@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Package>
     <DisplayName>Upskale</DisplayName>
-    <Description>Qt Quick image upscaler with OpenCL acceleration.</Description>
+    <Description>Qt Quick image upscaler with Vulkan acceleration.</Description>
     <Version>@VERSION@</Version>
     <ReleaseDate>@RELEASE_DATE@</ReleaseDate>
     <Licenses>

@@ -2,8 +2,8 @@
 
 The runtime packages follow uv.lock for the Python version in .python-version,
 which matches the KDE runtime. PySide6 and shiboken6 come from the PySide
-BaseApp instead, built against the runtime's Qt. The build tools MNN's wheel
-needs are pinned here, and uv follows the uv_build version in pyproject.toml.
+BaseApp instead, built against the runtime's Qt, and uv follows the uv_build
+version in pyproject.toml.
 """
 
 from __future__ import annotations
@@ -27,9 +27,6 @@ PAYLOAD = '/app/upskale'
 
 # Provided by io.qt.PySide.BaseApp, built against the runtime's Qt
 BASEAPP_PACKAGES = re.compile(r'^(pyside6(-.+)?|shiboken6)$')
-
-# Needed only to build MNN's wheel, so they are not in uv.lock
-BUILD_TOOLS = {'packaging': '26.3', 'setuptools': '84.2.1', 'wheel': '0.48.0'}
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +77,10 @@ def runtime_packages() -> dict[str, str]:
 
     packages: dict[str, str] = {}
     for line in exported.splitlines():
-        name, version = line.split(';')[0].strip().split('==')
+        spec, _, marker = line.partition(';')
+        if 'win32' in marker or 'darwin' in marker:
+            continue
+        name, version = spec.strip().split('==')
         if not BASEAPP_PACKAGES.match(name):
             packages[name] = version
     return packages
@@ -151,7 +151,7 @@ def sources(wheels: list[Wheel], dest_filename: str | None = None) -> list[str]:
 
 
 def write_dependencies(tag: str, uv: str) -> None:
-    """Write the module that installs the runtime packages and MNN's build tools."""
+    """Write the module that installs the runtime packages and uv-build."""
     packages = runtime_packages()
     wheels = locked_wheels(packages, tag)
     missing = packages.keys() - wheels.keys()
@@ -159,7 +159,7 @@ def write_dependencies(tag: str, uv: str) -> None:
         msg = f'uv.lock has no wheels for {", ".join(sorted(missing))}.'
         raise ValueError(msg)
 
-    tools = {**BUILD_TOOLS, 'uv-build': uv}
+    tools = {'uv-build': uv}
     for name, version in tools.items():
         wheels[name] = pypi_wheels(name, version, tag)
 

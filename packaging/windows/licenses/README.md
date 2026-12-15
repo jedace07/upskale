@@ -13,10 +13,14 @@ libraries in the installed application. Source and licensing information:
 - https://code.qt.io/cgit/pyside/pyside-setup.git/
 - https://www.qt.io/licensing/open-source-lgpl-obligations
 
-MNN is copyright Alibaba Group Holding Limited and its contributors, and is
-licensed under Apache License 2.0. `MNN/LICENSE` is copied from the pinned MNN
-3.6.2 source revision used by the build:
-https://github.com/alibaba/MNN/tree/7e3c6fb5225d3ccf22807ee641332669df34650d
+ncnn is copyright Tencent and its contributors, and is licensed under the BSD
+3-Clause License. Its license text and package metadata are collected from the
+installed `ncnn` wheel into `ncnn/`. Source: https://github.com/Tencent/ncnn
+
+On macOS, the `ncnn` wheel includes MoltenVK (Apache License 2.0) as a fallback
+Vulkan driver, and packaged macOS builds also bundle KosmicKrisp from Mesa 3D
+(MIT License; notice included in `KosmicKrisp/`) for Apple silicon Macs running
+macOS 26 or newer.
 
 The fallback icons in `upskale/ui/icons/` come from KDE's Breeze icon theme,
 copyright Uri Herrera and other contributors, and are licensed under the GNU

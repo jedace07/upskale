@@ -1,6 +1,6 @@
 """Build the Linux release tarball for FlatPark.
 
-The Flatpak manifest installs Upskale, its Python packages, MNN and the model in
+The Flatpak manifest installs Upskale, its Python packages, ncnn and the model in
 their own tree, which this script packs as the release tarball. FlatPark's
 registry package unpacks that tarball with extra-data, so it only runs on the
 KDE runtime and PySide BaseApp the manifest builds against.
@@ -24,7 +24,7 @@ COMPONENT = 'io.github.jedace07.Upskale'
 MANIFEST = FLATPAK / f'{COMPONENT}.yaml'
 BUILD = PROJECT / 'build' / 'flatpak-payload'
 ARCHIVE = 'upskale-linux-x86_64.tar.gz'
-# MNN's compile runs out of memory on 16 jobs, as the README's build also limits it
+# Limit parallel jobs in flatpak-builder to keep memory usage predictable
 JOBS = 4
 
 logger = logging.getLogger(__name__)

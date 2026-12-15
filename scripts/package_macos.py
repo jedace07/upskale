@@ -19,9 +19,9 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 from upskale.core.models import ensure_default_model
-from upskale.paths import MACOS_WORKER, runtime_root
+from upskale.paths import MACOS_WORKER
 from upskale.version import application_version
-from upskale.worker.runtime import activate_local_runtime
+from upskale.worker.engine import KOSMICKRISP_DYLIB
 
 PROJECT = Path(__file__).resolve().parents[1]
 ICON_SIZES = (16, 32, 128, 256, 512)
@@ -53,7 +53,30 @@ def render_icon(destination: Path) -> None:
     )
 
 
-def compile_bundle(staging: Path, native: Path) -> Path:
+def resolve_kosmickrisp(requested: Path | None) -> Path | None:
+    """Locate KosmicKrisp from CLI, environment, or the active Vulkan SDK."""
+    if requested is not None:
+        if not requested.is_file():
+            msg = f'KosmicKrisp driver was not found: {requested}'
+            raise RuntimeError(msg)
+        return requested.resolve()
+
+    if configured := os.environ.get('UPSKALE_KOSMICKRISP'):
+        path = Path(configured)
+        if not path.is_file():
+            msg = f'UPSKALE_KOSMICKRISP does not point to a file: {path}'
+            raise RuntimeError(msg)
+        return path.resolve()
+
+    if sdk := os.environ.get('VULKAN_SDK'):
+        candidate = Path(sdk) / 'lib' / KOSMICKRISP_DYLIB
+        if candidate.is_file():
+            return candidate.resolve()
+
+    return None
+
+
+def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
     source = staging / 'upskale'
     shutil.copytree(
         PROJECT / 'src' / 'upskale', source, ignore=shutil.ignore_patterns('__pycache__')
@@ -64,9 +87,15 @@ def compile_bundle(staging: Path, native: Path) -> Path:
     ensure_default_model(directory=staging / 'models')
     notices = staging / 'notices'
     copy_dependency_licenses(notices)
-    for library in ('Breeze', 'MNN', 'Qt'):
+    for library in ('Breeze', 'Qt'):
         source_license = PROJECT / 'packaging' / 'windows' / 'licenses' / library
         shutil.copytree(source_license, notices / library, dirs_exist_ok=True)
+    if kosmickrisp is not None:
+        shutil.copytree(
+            PROJECT / 'packaging' / 'macos' / 'licenses' / 'KosmicKrisp',
+            notices / 'KosmicKrisp',
+            dirs_exist_ok=True,
+        )
     shutil.copy2(PROJECT / 'LICENSE', notices / 'Upskale.txt')
 
     output = staging / 'frozen'
@@ -81,8 +110,7 @@ def compile_bundle(staging: Path, native: Path) -> Path:
             '--enable-plugin=pyside6',
             '--include-qt-plugins=sensible,qml',
             '--noinclude-dlls=*/qml/QtQuickEffectMaker/*',
-            '--include-package=MNN',
-            '--include-module=_mnncengine',
+            '--include-package=ncnn',
             '--include-distribution-metadata=upskale',
             '--include-data-dir=upskale/ui/qml=upskale/ui/qml',
             '--include-data-dir=upskale/ui/icons=upskale/ui/icons',
@@ -99,10 +127,14 @@ def compile_bundle(staging: Path, native: Path) -> Path:
             'Upskale.py',
         ],
         cwd=staging,
-        env={**os.environ, 'PYTHONPATH': str(native)},
         check=True,
     )
-    return output / 'Upskale.app'
+    bundle = output / 'Upskale.app'
+    if kosmickrisp is not None:
+        frameworks = bundle / 'Contents' / 'Frameworks'
+        frameworks.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(kosmickrisp, frameworks / KOSMICKRISP_DYLIB)
+    return bundle
 
 
 def sign_bundle(bundle: Path) -> Path:
@@ -120,6 +152,12 @@ def sign_bundle(bundle: Path) -> Path:
     shutil.copy2(executable, worker)
     entitlements = PROJECT / 'packaging' / 'macos'
     command = ['/usr/bin/codesign', '--force', '--sign', '-']
+
+    # Sign the bundled KosmicKrisp driver before sealing the outer app bundle
+    kosmickrisp = contents / 'Frameworks' / KOSMICKRISP_DYLIB
+    if kosmickrisp.is_file():
+        subprocess.run([*command, str(kosmickrisp)], check=True)
+
     subprocess.run(
         [
             *command,
@@ -165,20 +203,27 @@ def check_bundle(executable: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument(
+        '--kosmickrisp',
+        type=Path,
+        help=f'path to {KOSMICKRISP_DYLIB} to bundle for macOS 26+ (falls back to MoltenVK)',
+    )
+    args = parser.parse_args()
     if sys.platform != 'darwin' or platform.machine() != 'arm64':
         parser.error('Use a native arm64 Python on an Apple silicon Mac.')
 
-    metadata = activate_local_runtime()
-    if metadata is None or metadata.get('compiled_backends') != ['Metal']:
-        parser.error('Build the Metal runtime first with scripts/build_mnn.py.')
-    native = (runtime_root() / str(metadata['directory'])).resolve()
+    kosmickrisp = resolve_kosmickrisp(args.kosmickrisp)
+    if kosmickrisp is not None:
+        logger.info('Bundling KosmicKrisp driver from %s', kosmickrisp)
+    else:
+        logger.info('KosmicKrisp not supplied; bundle will use MoltenVK from the ncnn wheel')
+
     dist = PROJECT / 'dist'
     dist.mkdir(exist_ok=True)
     filename = 'upskale-macos-arm64.zip'
     with TemporaryDirectory(prefix='upskale-macos-', dir=dist) as directory:
         staging = Path(directory)
-        bundle = compile_bundle(staging, native)
+        bundle = compile_bundle(staging, kosmickrisp=kosmickrisp)
         check_bundle(sign_bundle(bundle))
         archive = staging / filename
         write_archive(bundle, archive)

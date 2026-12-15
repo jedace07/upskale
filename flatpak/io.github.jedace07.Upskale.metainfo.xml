@@ -13,7 +13,7 @@
   <description>
     <p>
       Upskale enlarges images with the Real-ESRGAN General 4× model, running on
-      your GPU through OpenCL. Everything runs on your computer and images are
+      your GPU through Vulkan. Everything runs on your computer and images are
       never uploaded.
     </p>
     <ul>

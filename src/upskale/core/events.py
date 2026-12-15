@@ -1,7 +1,7 @@
 """Typed messages from the inference worker to the desktop process.
 
-The worker writes one JSON event per line to stdout. MNN prints its own native
-logs to the same stream, so each event line starts with ``EVENT_PREFIX`` and
+The worker writes one JSON event per line to stdout. Native code may write
+output to the same stream, so each event line starts with ``EVENT_PREFIX`` and
 the desktop process treats every other line as diagnostic output.
 """
 

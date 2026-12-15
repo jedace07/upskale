@@ -21,9 +21,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 from upskale.core.models import ensure_default_model
-from upskale.paths import runtime_root
 from upskale.version import application_version
-from upskale.worker.runtime import activate_local_runtime
 
 # Windows picks the closest of these for the taskbar, title bar and shortcuts
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
@@ -58,13 +56,12 @@ def write_deploy_spec(staging: Path) -> Path:
         for path in sorted((staging / 'upskale' / 'ui' / 'qml').rglob('*.qml'))
     )
 
-    # MNN loads its native module by name, which Nuitka cannot see on its own
+    # ncnn is imported dynamically inside the worker, so tell Nuitka to bundle it
     nuitka_arguments = [
         '--assume-yes-for-downloads',
         '--msvc=latest',
         '--windows-console-mode=attach',
-        '--include-package=MNN',
-        '--include-module=_mnncengine',
+        '--include-package=ncnn',
         '--include-distribution-metadata=upskale',
         '--product-name=Upskale',
         '--company-name=jedace07',
@@ -102,8 +99,8 @@ def write_deploy_spec(staging: Path) -> Path:
     return spec
 
 
-def deploy_application(project: Path, staging: Path, native: Path) -> Path:
-    """Compile an isolated source tree while making the GPU-enabled MNN importable."""
+def deploy_application(project: Path, staging: Path) -> Path:
+    """Compile an isolated source tree with the Vulkan-enabled ncnn wheel."""
     # Build from a copy, pyside6-deploy writes its output next to the sources
     shutil.copytree(
         project / 'src' / 'upskale',
@@ -114,15 +111,9 @@ def deploy_application(project: Path, staging: Path, native: Path) -> Path:
     create_icon(project / 'flatpak' / f'{COMPONENT}.svg', staging / 'Upskale.ico')
     spec = write_deploy_spec(staging)
 
-    # Put the local OpenCL MNN first, so Nuitka bundles it instead of the CPU-only wheel
-    environment = os.environ.copy()
-    environment['PYTHONPATH'] = os.pathsep.join(
-        filter(None, (str(native), environment.get('PYTHONPATH')))
-    )
     subprocess.run(
         ['pyside6-deploy', '--config-file', str(spec), '--force', '--no-install'],
         cwd=staging,
-        env=environment,
         check=True,
     )
 
@@ -143,7 +134,7 @@ def deploy_application(project: Path, staging: Path, native: Path) -> Path:
     )
 
     # Start the real executable once, so a missing Qt plugin or QML file fails the build
-    check_environment = environment.copy()
+    check_environment = os.environ.copy()
     check_environment['UPSKALE_STARTUP_CHECK'] = '1'
     check_environment['QT_QPA_PLATFORM'] = 'offscreen'
     subprocess.run(
@@ -157,8 +148,8 @@ def deploy_application(project: Path, staging: Path, native: Path) -> Path:
     return payload
 
 
-def _require_build_host(binarycreator: Path) -> Path:
-    """Check the host and inputs, and return the OpenCL runtime to bundle."""
+def _require_build_host(binarycreator: Path) -> None:
+    """Verify that packaging runs on Windows x64 with Qt IFW available."""
     if (
         sys.platform != 'win32'
         or sys.maxsize <= 2**32
@@ -170,13 +161,6 @@ def _require_build_host(binarycreator: Path) -> Path:
     if not binarycreator.is_file():
         msg = f'Qt Installer Framework binarycreator was not found: {binarycreator}'
         raise RuntimeError(msg)
-
-    metadata = activate_local_runtime()
-    if metadata is None or set(metadata.get('compiled_backends', [])) != {'OpenCL'}:
-        msg = 'Build the OpenCL runtime with scripts/build_mnn.py first.'
-        raise RuntimeError(msg)
-
-    return runtime_root() / metadata['directory']
 
 
 def _lay_out_installer(project: Path, staging: Path, payload: Path) -> Path:
@@ -208,8 +192,8 @@ def _lay_out_installer(project: Path, staging: Path, payload: Path) -> Path:
 
 
 def package_windows(project: Path, *, binarycreator: Path) -> Path:
-    """Create a per-user installer containing the app, GPU runtime and model."""
-    native = _require_build_host(binarycreator)
+    """Create a per-user installer containing the app, ncnn runtime and model."""
+    _require_build_host(binarycreator)
 
     project = project.resolve()
     build = project / 'build'
@@ -221,7 +205,7 @@ def package_windows(project: Path, *, binarycreator: Path) -> Path:
     # Work in a scratch folder so a failed build never leaves an installer in dist
     with TemporaryDirectory(prefix='windows-', dir=build) as temporary:
         staging = Path(temporary)
-        payload = deploy_application(project, staging, native)
+        payload = deploy_application(project, staging)
         layout = _lay_out_installer(project, staging, payload)
 
         output = staging / installer.name

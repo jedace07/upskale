@@ -128,7 +128,7 @@ class WorkerHost(QObject):
                 self.diagnostic.emit(f'Invalid worker event: {line}')
                 continue
 
-            # Not an event, so it is MNN's or Python's own output
+            # Not an event, so it is native or Python output
             if event is None:
                 if line.strip():
                     self.diagnostic.emit(line)
@@ -171,7 +171,7 @@ class WorkerHost(QObject):
         crashed = status == QProcess.ExitStatus.CrashExit
         if crashed and not self._cancelled and not self._timed_out:
             self._crashed = True
-            self.received.emit(Error(message='The native MNN worker crashed. See details below.'))
+            self.received.emit(Error(message='The native ncnn worker crashed. See details below.'))
 
         self._finish(code)
 
