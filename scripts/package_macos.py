@@ -25,6 +25,9 @@ from upskale.worker.engine import KOSMICKRISP_DYLIB
 
 PROJECT = Path(__file__).resolve().parents[1]
 ICON_SIZES = (16, 32, 128, 256, 512)
+# Floor set by PySide6 6.12 wheels (macosx_14_0_universal2)
+MIN_MACOS_VERSION = '14.0'
+ALLOWED_DYLIB_PREFIXES = ('/usr/lib/', '/System/', '@rpath/', '@loader_path/', '@executable_path/')
 logger = logging.getLogger(__name__)
 
 
@@ -74,6 +77,17 @@ def resolve_kosmickrisp(requested: Path | None) -> Path | None:
             return candidate.resolve()
 
     return None
+
+
+def verify_kosmickrisp(driver: Path) -> None:
+    """Confirm the bundled KosmicKrisp driver has no absolute non-system dylib links."""
+    output = subprocess.check_output(['/usr/bin/otool', '-L', str(driver)], text=True)
+    # First line is the binary itself, remaining lines are its dynamic dependencies
+    for line in output.splitlines()[1:]:
+        dependency = line.strip().split(' ', 1)[0]
+        if dependency and not dependency.startswith(ALLOWED_DYLIB_PREFIXES):
+            msg = f'KosmicKrisp links a non-system library: {dependency}'
+            raise RuntimeError(msg)
 
 
 def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
@@ -131,9 +145,13 @@ def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
     )
     bundle = output / 'Upskale.app'
     if kosmickrisp is not None:
+        verify_kosmickrisp(kosmickrisp)
         frameworks = bundle / 'Contents' / 'Frameworks'
         frameworks.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(kosmickrisp, frameworks / KOSMICKRISP_DYLIB)
+        target = frameworks / KOSMICKRISP_DYLIB
+        # Use copyfile + chmod so root-owned read-only SDK dylibs can be ad hoc signed
+        shutil.copyfile(kosmickrisp, target)
+        target.chmod(0o755)
     return bundle
 
 
@@ -145,6 +163,7 @@ def sign_bundle(bundle: Path) -> Path:
     executable = contents / 'MacOS' / str(info['CFBundleExecutable'])
     info['CFBundleIdentifier'] = COMPONENT
     info['CFBundleVersion'] = info['CFBundleShortVersionString']
+    info['LSMinimumSystemVersion'] = MIN_MACOS_VERSION
     with info_path.open('wb') as stream:
         plistlib.dump(info, stream)
 

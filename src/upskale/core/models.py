@@ -59,11 +59,6 @@ class ModelArtifact:
         """Filename for the model's license text beside the cached files."""
         return f'{self.name}-{self.digest}.license.txt'
 
-    @property
-    def total_size(self) -> int:
-        """Combined byte size of both files for download progress."""
-        return self.param.size + self.weights.size
-
 
 @dataclass(frozen=True)
 class ModelPaths:

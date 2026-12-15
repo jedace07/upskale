@@ -56,7 +56,7 @@ def write_deploy_spec(staging: Path) -> Path:
         for path in sorted((staging / 'upskale' / 'ui' / 'qml').rglob('*.qml'))
     )
 
-    # ncnn is imported dynamically inside the worker, so tell Nuitka to bundle it
+    # Dynamically imported inside the worker, so tell Nuitka to bundle ncnn
     nuitka_arguments = [
         '--assume-yes-for-downloads',
         '--msvc=latest',
