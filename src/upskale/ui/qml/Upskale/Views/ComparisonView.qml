@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property bool hasImage: controller.selectedIndex >= 0
     readonly property bool hasResult: controller.hasResult
 
-    // The plain shell titles its framed preview, the Kirigami shell shows it edge to edge
+    // The Fusion shell titles its framed preview; other shells show it edge to edge or in a clean stage
     property bool showHeading: true
 
     // What fills the view before any image is added

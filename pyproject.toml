@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "upskale"
-version = "1.0.0"
+version = "0.1.0"
 description = "Upskale: a Qt Quick image upscaler powered by ncnn with Vulkan acceleration"
 readme = "README.md"
 license = "MPL-2.0"
@@ -39,7 +39,7 @@ upskale = "upskale.__main__:main"
 
 [tool.pyside6-project]
 # The entry point, the module declaring QML types and one shell, for QML tooling metadata
-files = ["src/upskale/__main__.py", "src/upskale/ui/controller.py", "src/upskale/ui/qml/shells/Plain.qml"]
+files = ["src/upskale/__main__.py", "src/upskale/ui/controller.py", "src/upskale/ui/qml/shells/Fusion.qml"]
 
 [tool.pyright]
 typeCheckingMode = "strict"

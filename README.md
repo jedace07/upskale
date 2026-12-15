@@ -80,11 +80,11 @@ Arrow keys navigate the queue, and Delete removes the selected queue entry witho
 deleting its files.
 
 The style is `org.kde.desktop` where Kirigami is installed alongside the running
-Qt, as in the Flatpak, `FluentWinUI3` on Windows and `macOS` on macOS. Other
-Linux systems get Qt's default, Fusion. `QT_QUICK_CONTROLS_STYLE` overrides the
-choice. Icons come from the desktop's icon theme by name. Windows and macOS have
-none, so the app bundles the few Breeze icons it uses, in light and dark
-variants, and Linux falls back to them for names its theme lacks.
+Qt, as in the Flatpak, `FluentWinUI3` on Windows, `macOS` on macOS, and `Fusion`
+on other Linux desktops. `QT_QUICK_CONTROLS_STYLE` overrides the choice. Icons
+come from the desktop's icon theme by name. Windows and macOS have none, so the
+app bundles the few Breeze icons it uses, in light and dark variants, and Linux
+falls back to them for names its theme lacks.
 
 On Linux, the app selects Qt's `xdgdesktopportal` platform theme before creating
 `QGuiApplication`. QML `FileDialog` and `FolderDialog` use the native
@@ -128,27 +128,33 @@ diagnostics panel. Both sides share the pydantic models in `core/events.py`.
 
 In `ui/qml/`, the `Upskale.Views` module in `Upskale/Views/` holds the views
 every window shares: the comparison, queue, status, diagnostics, drop area and
-file pickers, plus the plain shell's workspace and settings. They use plain Qt
-Quick Controls and `palette`, never Kirigami, and take spacing and status colors
-from the `Tokens` singleton. `AppActions` defines every command once, with its
-text, icon and enabled state, and `ScaleChoices` holds the size and tiling
-choices every settings layout offers.
+file pickers, plus the Fusion shell's workspace and shared settings panel. They
+use plain Qt Quick Controls and `palette`, never Kirigami, and take spacing and
+status colors from the `Tokens` singleton. `AppActions` defines every command
+once, with its text, icon and enabled state, and `ScaleChoices` holds the size
+and tiling choices every settings layout offers.
 
 A shell in `ui/qml/shells/` builds the window around those views, and
-`ui/shell.py` chooses it at startup. `Kirigami.qml` is a Kirigami
-`ApplicationWindow` laid out like other KDE apps, with its own views in
-`shells/kde/`: panes edge to edge with separators instead of boxes, the image
-on the view background, a `PlaceholderMessage` before any image is added, and
-settings as a `FormLayout` beside the content or, in narrow windows, in an
-overlay drawer. Page actions sit in the toolbar, diagnostics in its overflow
-menu and in a Kirigami dialog. KDE's style draws controls with a widget style
-such as Breeze, so this shell runs in a `QApplication`. It binds
-`Tokens` to `Kirigami.Units` and `Kirigami.Theme`, and maps the window palette
-onto the Kirigami color scheme. It is chosen only when Kirigami was built for the
-Qt the process runs on, as in the Flatpak; Kirigami found through
-`QML_IMPORT_PATH` next to the PySide6 wheel's Qt would crash. Everywhere else,
-`Plain.qml` is a Qt Quick Controls `ApplicationWindow` with toolbars and drawers.
-`UPSKALE_SHELL=plain` or `kirigami` overrides detection.
+`ui/shell.py` chooses it at startup:
+
+- `Kirigami.qml` (KDE / `org.kde.desktop`): a Kirigami `ApplicationWindow` with
+  its own views in `shells/kde/` — edge-to-edge panes split by separators, a
+  `PlaceholderMessage` before any image is added, a `FormLayout` sidebar (or
+  overlay drawer in narrow windows), toolbar overflow menu, and a Kirigami
+  diagnostics dialog. Chosen only when Kirigami was built for the running Qt, as
+  in the Flatpak.
+- `Windows.qml` (Windows / `FluentWinUI3`): a Fluent-styled `ApplicationWindow`
+  with WinUI 3 spacing and status tokens, CommandBar-style toolbar, elevated
+  surface panes, and a modal diagnostics dialog.
+- `MacOS.qml` (macOS / `macOS`): a native macOS `ApplicationWindow` with a
+  `MenuBar`, unified toolbar, edge-to-edge split canvas and trailing inspector
+  sidebar separated by hairline dividers, Apple HIG spacing and semantic colors,
+  and a modal diagnostics dialog.
+- `Fusion.qml` (other Linux desktops / `Fusion`): a Qt Quick Controls
+  `ApplicationWindow` with toolbars, framed workspace, and a modal diagnostics
+  dialog.
+
+`UPSKALE_SHELL=kirigami|fusion|windows|macos` overrides shell detection.
 
 ## Features and limits
 

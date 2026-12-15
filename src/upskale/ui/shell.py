@@ -19,15 +19,25 @@ SHELL_VARIABLE = 'UPSKALE_SHELL'
 
 
 class Shell(StrEnum):
-    """A top-level window built around the shared views."""
+    """A top-level window tailored to one platform's Qt Quick Controls style."""
 
-    PLAIN = 'plain'
     KIRIGAMI = 'kirigami'
+    FUSION = 'fusion'
+    WINDOWS = 'windows'
+    MACOS = 'macos'
 
     @property
     def filename(self) -> str:
         """Name of the shell's QML file in ``qml/shells``."""
-        return f'{self.value.capitalize()}.qml'
+        return _SHELL_FILES[self]
+
+
+_SHELL_FILES = {
+    Shell.KIRIGAMI: 'Kirigami.qml',
+    Shell.FUSION: 'Fusion.qml',
+    Shell.WINDOWS: 'Windows.qml',
+    Shell.MACOS: 'MacOS.qml',
+}
 
 
 def kirigami_available() -> bool:
@@ -42,7 +52,7 @@ def kirigami_available() -> bool:
 
 
 def choose_shell() -> Shell:
-    """Pick the shell from the environment override or from what Qt can load."""
+    """Pick the shell from the environment override or from the running platform."""
     requested = os.environ.get(SHELL_VARIABLE, '')
     if requested:
         try:
@@ -52,15 +62,21 @@ def choose_shell() -> Shell:
         else:
             return shell
 
-    return Shell.KIRIGAMI if kirigami_available() else Shell.PLAIN
+    if kirigami_available():
+        return Shell.KIRIGAMI
+    if sys.platform == 'win32':
+        return Shell.WINDOWS
+    if sys.platform == 'darwin':
+        return Shell.MACOS
+    return Shell.FUSION
 
 
 def configure_style() -> None:
     """Select the platform's native Qt Quick Controls style before any QML loads.
 
-    A style given through ``QT_QUICK_CONTROLS_STYLE`` wins. Windows and macOS
-    name their style explicitly, so a package missing its plugin fails the
-    startup check instead of quietly falling back to the Basic style.
+    A style given through ``QT_QUICK_CONTROLS_STYLE`` wins. Each platform names
+    its Qt Quick style explicitly so packaged apps fail startup checks instead
+    of quietly falling back to the Basic style.
     """
     if os.environ.get('QT_QUICK_CONTROLS_STYLE'):
         return
@@ -72,8 +88,7 @@ def configure_style() -> None:
     elif sys.platform == 'darwin':
         style = 'macOS'
     else:
-        # Qt's own default elsewhere is Fusion, which follows the system palette
-        return
+        style = 'Fusion'
 
     QQuickStyle.setStyle(style)
 
@@ -81,6 +96,11 @@ def configure_style() -> None:
 def uses_kde_style() -> bool:
     """Whether controls are drawn by KDE's desktop style, which follows the desktop's fonts."""
     return QQuickStyle.name() == 'org.kde.desktop'
+
+
+def uses_fusion_style() -> bool:
+    """Whether controls are drawn by Qt's Fusion style on non-KDE Linux desktops."""
+    return QQuickStyle.name() == 'Fusion'
 
 
 def create_application(arguments: list[str]) -> QGuiApplication:
