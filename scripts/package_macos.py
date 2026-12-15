@@ -98,7 +98,6 @@ def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
     (staging / 'Upskale.py').write_text(ENTRY_POINT, encoding='utf-8')
     icon = staging / 'Upskale.icns'
     render_icon(icon)
-    ensure_default_model(directory=staging / 'models')
     notices = staging / 'notices'
     copy_dependency_licenses(notices)
     for library in ('Breeze', 'Qt'):
@@ -128,7 +127,6 @@ def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
             '--include-distribution-metadata=upskale',
             '--include-data-dir=upskale/ui/qml=upskale/ui/qml',
             '--include-data-dir=upskale/ui/icons=upskale/ui/icons',
-            '--include-data-dir=models=models',
             '--include-data-dir=notices=notices',
             # The default executable name, Upskale, clashes with the upskale package folder
             # beside it on case-insensitive file systems
@@ -144,6 +142,8 @@ def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
         check=True,
     )
     bundle = output / 'Upskale.app'
+    # Copy models after Nuitka so its --include-data-dir filters never drop .bin weights
+    ensure_default_model(directory=bundle / 'Contents' / 'MacOS' / 'models')
     if kosmickrisp is not None:
         verify_kosmickrisp(kosmickrisp)
         frameworks = bundle / 'Contents' / 'Frameworks'
