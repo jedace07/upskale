@@ -146,10 +146,14 @@ def _bundled_directory(directory: Path | None) -> Path | None:
     if directory is not None:
         return None
 
-    # The Flatpak sets this, the standalone builds keep models next to the executable
+    # The Flatpak sets this, macOS uses Contents/Resources, Windows keeps models beside the exe
     if configured := os.environ.get('UPSKALE_MODEL_DIR'):
         return Path(configured)
-    return Path(sys.executable).parent / 'models' if is_compiled() else None
+    if not is_compiled():
+        return None
+    if sys.platform == 'darwin':
+        return Path(sys.executable).resolve().parent.parent / 'Resources' / 'models'
+    return Path(sys.executable).parent / 'models'
 
 
 def _bundled_model(directory: Path, artifact: ModelArtifact) -> ModelPaths:

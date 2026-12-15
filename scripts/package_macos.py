@@ -142,8 +142,8 @@ def compile_bundle(staging: Path, *, kosmickrisp: Path | None) -> Path:
         check=True,
     )
     bundle = output / 'Upskale.app'
-    # Copy models after Nuitka so its --include-data-dir filters never drop .bin weights
-    ensure_default_model(directory=bundle / 'Contents' / 'MacOS' / 'models')
+    # Place model data under Contents/Resources so codesign accepts it without symlinks
+    ensure_default_model(directory=bundle / 'Contents' / 'Resources' / 'models')
     if kosmickrisp is not None:
         verify_kosmickrisp(kosmickrisp)
         frameworks = bundle / 'Contents' / 'Frameworks'
