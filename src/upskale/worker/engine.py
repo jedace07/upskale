@@ -1,29 +1,37 @@
-"""Model execution on the GPU or the CPU, kept independent of Qt and image file handling."""
+"""Model execution on Vulkan or the CPU through ncnn, independent of Qt and image files."""
 
 from __future__ import annotations
 
 import logging
 import os
+import platform
 import sys
 from dataclasses import dataclass
 from importlib import import_module
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
 
 from upskale.paths import is_compiled
-from upskale.worker.runtime import activate_local_runtime
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
     from upskale.core.imaging import FloatImage
+    from upskale.core.models import ModelPaths
 
 logger = logging.getLogger(__name__)
 
-# MNN's session mode that keeps the chosen backend primary instead of falling back to CPU
-BACKEND_PRIMARY_MODE = 8
+# ncnn GpuInfo::type() values; software Vulkan devices are slower than native CPU SIMD
+GPU_TYPE_DISCRETE = 0
+GPU_TYPE_INTEGRATED = 1
+GPU_TYPE_VIRTUAL = 2
+GPU_TYPE_CPU = 3
 
-# For GPU backends MNN reads numThread as tuning flags, this one is its wide tuning
-GPU_TUNING_WIDE = 4
+# KosmicKrisp uses Metal 4, which Apple introduced in macOS 26 on Apple silicon
+MACOS_KOSMICKRISP_MIN_VERSION = 26
+KOSMICKRISP_DYLIB = 'libvulkan_kosmickrisp.dylib'
 
 
 class InferenceError(RuntimeError):
@@ -32,165 +40,269 @@ class InferenceError(RuntimeError):
 
 @dataclass(frozen=True)
 class Backend:
-    """An MNN forward type the runner can execute the model on."""
+    """An ncnn execution target, either a hardware Vulkan GPU or the CPU."""
 
     name: str
-    forward_type: int
     gpu: bool
+    device_index: int | None = None
 
 
-CPU = Backend('CPU', 0, gpu=False)
-METAL = Backend('Metal', 1, gpu=True)
-OPENCL = Backend('OpenCL', 3, gpu=True)
+CPU = Backend('CPU', gpu=False)
 
 
-def import_mnn() -> Any:
-    """Load the optional native runtime with an actionable installation error."""
+def import_ncnn() -> Any:
+    """Load the ncnn native module with an actionable installation error."""
     try:
-        activate_local_runtime()
-        return import_module('MNN')
+        return import_module('ncnn')
     except ImportError as exc:
         raise InferenceError(_import_error_message(exc)) from exc
 
 
 def _import_error_message(exc: ImportError) -> str:
-    """Explain how to get a working runtime on this kind of install."""
+    """Explain how to restore a working ncnn runtime for this kind of install."""
     if is_compiled():
         return (
-            'The bundled MNN runtime could not be loaded. Reinstall Upskale. '
+            'The bundled ncnn runtime could not be loaded. Reinstall Upskale. '
             f'Native loader error: {exc}'
         )
 
     return (
-        "MNN could not be loaded. Run 'uv run python scripts/build_mnn.py' "
-        'to build the runtime. '
+        "ncnn could not be loaded. Run 'uv sync' to install the runtime. "
         f'Native loader error: {exc}'
     )
 
 
-def gpu_backend() -> Backend:
-    """Select Metal on macOS and OpenCL elsewhere, without a user setting."""
-    return METAL if sys.platform == 'darwin' else OPENCL
+def _macos_major_version() -> int | None:
+    """Return the macOS major version number, or None on other platforms."""
+    if sys.platform != 'darwin':
+        return None
+    release = platform.mac_ver()[0]
+    try:
+        return int(release.split('.', 1)[0])
+    except ValueError:
+        return None
 
 
-def gpu_available(mnn: Any) -> bool:
-    """Probe runtime creation, including driver availability.
+def _kosmickrisp_driver() -> Path | None:
+    """Locate a bundled or installed KosmicKrisp ICD on Apple silicon macOS 26+."""
+    if sys.platform != 'darwin' or platform.machine() != 'arm64':
+        return None
 
-    MNN.nn does not expose a capability query. The legacy Interpreter static
-    method is used only for this check; inference uses the maintained nn API.
-    """
-    runtime, supported = mnn.Interpreter.createRuntime(({'backend': gpu_backend().forward_type},))
-    available = bool(supported[0])
+    # Respect explicit Vulkan driver overrides from the environment
+    if any(
+        os.environ.get(var) for var in ('NCNN_VULKAN_DRIVER', 'VK_ICD_FILENAMES', 'VK_DRIVER_FILES')
+    ):
+        return None
 
-    # Release the probe runtime right away, it holds a GPU context
-    del runtime
+    major = _macos_major_version()
+    if major is None or major < MACOS_KOSMICKRISP_MIN_VERSION:
+        return None
 
-    return available
-
-
-def select_backend(mnn: Any, *, allow_gpu: bool = True) -> Backend:
-    """Prefer the platform's GPU backend and fall back to the CPU when it cannot start."""
-    if allow_gpu and gpu_available(mnn):
-        return gpu_backend()
-    return CPU
-
-
-def open_runner(model_path: str, scale: int, *, allow_gpu: bool = True) -> MnnRunner:
-    """Load the model on the best backend that works, ending on the CPU."""
-    mnn = import_mnn()
-    backend = select_backend(mnn, allow_gpu=allow_gpu)
-
-    # The probe can pass while the model still fails to load on a broken driver
-    if backend.gpu:
-        try:
-            return MnnRunner(model_path, scale, backend)
-        except InferenceError:
-            logger.exception('%s could not load the model, using the CPU', backend.name)
-
-    return MnnRunner(model_path, scale, CPU)
-
-
-class MnnRunner:
-    """Run a dynamic NCHW RGB model with MNN's Module/RuntimeManager API."""
-
-    def __init__(self, model_path: str, scale: int, backend: Backend) -> None:
-        self.backend = backend
-        import_mnn()
-        self._expr = import_module('MNN.expr')
-        self._scale = scale
-
-        # The CPU uses every core this process may run on, a GPU takes tuning flags instead
-        threads = GPU_TUNING_WIDE if backend.gpu else os.process_cpu_count() or 1
-        nn = import_module('MNN.nn')
-
-        # MNN's default precision: FP32 on x86 CPUs, FP16 where a GPU supports it
-        self._runtime = nn.create_runtime_manager(
-            ({'backend': backend.forward_type, 'numThread': threads},)
+    candidates: list[Path] = []
+    if is_compiled():
+        # Bundled in Upskale.app/Contents/Frameworks beside MacOS/UpskaleWorker
+        candidates.append(
+            Path(sys.executable).resolve().parent.parent / 'Frameworks' / KOSMICKRISP_DYLIB
         )
+    else:
+        if sdk := os.environ.get('VULKAN_SDK'):
+            candidates.append(Path(sdk) / 'lib' / KOSMICKRISP_DYLIB)
+        candidates.extend(
+            (
+                Path('/opt/homebrew/lib') / KOSMICKRISP_DYLIB,
+                Path('/usr/local/lib') / KOSMICKRISP_DYLIB,
+            )
+        )
+
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _pick_gpu_device(ncnn: Any) -> tuple[int, str] | None:
+    """Select the preferred hardware Vulkan GPU, ignoring CPU software drivers."""
+    count = int(ncnn.get_gpu_count())
+    if count <= 0:
+        return None
+
+    default_index = int(ncnn.get_default_gpu_index())
+    if 0 <= default_index < count:
+        info = ncnn.get_gpu_info(default_index)
+        if int(info.type()) != GPU_TYPE_CPU:
+            return default_index, str(info.device_name()).strip()
+
+    # Fall back to the highest-priority hardware device if the default is a CPU driver
+    for preferred in (GPU_TYPE_DISCRETE, GPU_TYPE_INTEGRATED, GPU_TYPE_VIRTUAL):
+        for index in range(count):
+            info = ncnn.get_gpu_info(index)
+            if int(info.type()) == preferred:
+                return index, str(info.device_name()).strip()
+
+    return None
+
+
+def _init_gpu_backend(ncnn: Any) -> tuple[Backend, bool]:
+    """Create a Vulkan instance and return the selected backend and whether an instance is open."""
+    if kosmickrisp := _kosmickrisp_driver():
+        logger.info('Trying KosmicKrisp Vulkan driver: %s', kosmickrisp)
+        if int(ncnn.create_gpu_instance(str(kosmickrisp))) == 0:
+            device = _pick_gpu_device(ncnn)
+            if device is not None:
+                return _vulkan_backend(*device), True
+            ncnn.destroy_gpu_instance()
+        logger.info('KosmicKrisp unavailable, falling back to default Vulkan driver')
+
+    if int(ncnn.create_gpu_instance()) != 0:
+        return CPU, False
+
+    device = _pick_gpu_device(ncnn)
+    if device is None:
+        ncnn.destroy_gpu_instance()
+        return CPU, False
+
+    return _vulkan_backend(*device), True
+
+
+def _vulkan_backend(device_index: int, device_name: str) -> Backend:
+    """Build a displayable Vulkan backend descriptor for one physical GPU."""
+    label = f'Vulkan ({device_name})' if device_name else 'Vulkan'
+    return Backend(label, gpu=True, device_index=device_index)
+
+
+def select_backend(ncnn: Any, *, allow_gpu: bool = True) -> Backend:
+    """Probe Vulkan GPU availability and release the GPU context right away."""
+    if not allow_gpu:
+        return CPU
+
+    backend, created = _init_gpu_backend(ncnn)
+    if created:
+        # Release the probe context immediately so nothing holds a GPU handle
+        ncnn.destroy_gpu_instance()
+    return backend
+
+
+def open_runner(model: ModelPaths, scale: int, *, allow_gpu: bool = True) -> NcnnRunner:
+    """Load the model on Vulkan when a hardware GPU works, ending on the CPU."""
+    ncnn = import_ncnn()
+    if allow_gpu:
+        backend, created = _init_gpu_backend(ncnn)
         if backend.gpu:
-            self._runtime.set_mode(BACKEND_PRIMARY_MODE)
+            try:
+                return NcnnRunner(model, scale, backend, owns_gpu_instance=created)
+            except InferenceError:
+                logger.exception('%s could not load the model, using the CPU', backend.name)
+                if created:
+                    ncnn.destroy_gpu_instance()
+        elif created:
+            ncnn.destroy_gpu_instance()
 
-        # Empty name lists let MNN discover the model's single input and output
-        self._module = nn.load_module_from_file(
-            model_path, [], [], runtime_manager=self._runtime, shape_mutable=True
-        )
-        if self._module is None:
-            msg = f'{backend.name} could not load the model.'
+    return NcnnRunner(model, scale, CPU)
+
+
+class NcnnRunner:
+    """Run a dynamic CHW RGB model through ncnn on Vulkan or the CPU."""
+
+    def __init__(
+        self,
+        model: ModelPaths,
+        scale: int,
+        backend: Backend,
+        *,
+        owns_gpu_instance: bool = False,
+    ) -> None:
+        self.backend = backend
+        self._ncnn = import_ncnn()
+        self._scale = scale
+        self._owns_gpu_instance = owns_gpu_instance
+        self._closed = False
+
+        net = self._ncnn.Net()
+        net.opt.use_vulkan_compute = backend.gpu
+        net.opt.num_threads = os.process_cpu_count() or 1
+        if backend.gpu and backend.device_index is not None:
+            net.set_vulkan_device(backend.device_index)
+
+        if int(net.load_param(str(model.param))) != 0:
+            net.clear()
+            msg = f'{backend.name} could not load the model graph.'
             raise InferenceError(msg)
-        self._input_format = self._validate_model(model_path)
 
-    def _validate_model(self, model_path: str) -> Any:
-        """Check the model takes one float RGB batch, and return its input format."""
-        info = self._module.get_info()
-        graph = self._expr.load_as_dict(model_path)
-        inputs, _ = self._expr.get_inputs_and_outputs(graph)
+        if int(net.load_model(str(model.weights))) != 0:
+            net.clear()
+            msg = f'{backend.name} could not load the model weights.'
+            raise InferenceError(msg)
 
-        input_names, output_names = info['inputNames'], info['outputNames']
-        if len(input_names) != 1 or len(output_names) != 1 or len(inputs) != 1:
+        self._net = net
+        self._input_name, self._output_name = self._validate_model()
+
+    def _validate_model(self) -> tuple[str, str]:
+        """Check that the loaded graph has exactly one input and one output blob."""
+        input_names = list(self._net.input_names())
+        output_names = list(self._net.output_names())
+        if len(input_names) != 1 or len(output_names) != 1:
+            self._net.clear()
             msg = 'The model must have exactly one image input and output.'
             raise InferenceError(msg)
 
-        if input_names[0] not in inputs or output_names[0] not in graph:
-            msg = 'The model input and output tensors were not found in the model.'
-            raise InferenceError(msg)
+        return str(input_names[0]), str(output_names[0])
 
-        source = inputs[input_names[0]]
-        if len(source.shape) != 4 or source.shape[1] != 3:
-            msg = 'The model must accept a batch of three-channel RGB images.'
-            raise InferenceError(msg)
-
-        if source.dtype != self._expr.float:
-            msg = 'The model must accept float32 pixels normalized to 0–1.'
-            raise InferenceError(msg)
-
-        return source.data_format
+    def _extract(self, mat_in: Any) -> FloatImage:
+        """Run one forward pass and copy the output tensor out of ncnn."""
+        with self._net.create_extractor() as extractor:
+            if int(extractor.input(self._input_name, mat_in)) != 0:
+                msg = f'{self.backend.name} rejected the input tile.'
+                raise InferenceError(msg)
+            code, mat_out = extractor.extract(self._output_name)
+            if int(code) != 0:
+                msg = f'{self.backend.name} failed to extract the output tile.'
+                raise InferenceError(msg)
+            return np.array(mat_out, dtype=np.float32, copy=True)
 
     def infer(self, pixels: FloatImage) -> FloatImage:
         """Execute one tile and validate its spatial scale and pixel values."""
-        expr = self._expr
+        # Move channels first into a contiguous float32 CHW array in [0, 1]
+        data = np.ascontiguousarray(pixels.transpose(2, 0, 1))
+        mat_in = self._ncnn.Mat(data)
 
-        # Add the batch axis and move channels first
-        data = np.ascontiguousarray(pixels.transpose(2, 0, 1)[None])
-        value = expr.const(data, list(data.shape), expr.NCHW, expr.float)
-        value = expr.convert(value, self._input_format)
-
-        # A failing backend surfaces as an arbitrary error or a missing output
         try:
-            output = self._module.forward(value)
-            result = np.asarray(expr.convert(output, expr.NHWC).read(), dtype=np.float32)
+            raw = self._extract(mat_in)
+        except InferenceError:
+            raise
         except Exception as exc:
             msg = f'{self.backend.name} could not run the model: {exc}'
             raise InferenceError(msg) from exc
 
         # A wrong scale shows up here as a shape mismatch, not as garbage pixels
         height, width = pixels.shape[:2]
-        expected = (1, height * self._scale, width * self._scale, 3)
-        if result.shape != expected:
-            msg = f'Model returned {result.shape}; expected {expected}.'
+        expected = (3, height * self._scale, width * self._scale)
+        if raw.shape != expected:
+            msg = f'Model returned {raw.shape}; expected {expected}.'
             raise InferenceError(msg)
 
+        result = raw.transpose(1, 2, 0)
         if not np.isfinite(result).all():
             msg = f'Model returned non-finite pixels on {self.backend.name}.'
             raise InferenceError(msg)
 
-        return np.clip(result[0], 0, 1)
+        return np.clip(result, 0, 1)
+
+    def close(self) -> None:
+        """Release the network before destroying the owned Vulkan instance."""
+        if self._closed:
+            return
+        self._closed = True
+        self._net.clear()
+        if self._owns_gpu_instance:
+            self._ncnn.destroy_gpu_instance()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        self.close()

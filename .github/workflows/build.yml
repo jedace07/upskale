@@ -128,9 +128,6 @@ jobs:
           $binarycreator = ./scripts/install_qt_ifw.ps1 -Destination "$env:RUNNER_TEMP/qtifw"
           "QTIFW_BINARYCREATOR=$binarycreator" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Build OpenCL runtime
-        run: uv run --locked --no-dev --group windows-build python scripts/build_mnn.py --jobs 2
-
       - name: Build Windows application and installer
         run: uv run --locked --no-dev --group windows-build python scripts/package_windows.py
 
@@ -161,13 +158,22 @@ jobs:
           python-version: "3.13"
           enable-cache: true
 
-      - name: Install Ninja
-        run: brew install ninja
-
       - run: uv sync --locked --no-dev --group macos-build
 
-      - name: Build Metal runtime
-        run: uv run --locked --no-dev --group macos-build python scripts/build_mnn.py --jobs 3
+      - name: Install KosmicKrisp from LunarG Vulkan SDK
+        env:
+          VULKAN_SDK_VERSION: 1.4.363.1
+          VULKAN_SDK_SHA256: a65c707cf0a32bf8c2ca6b9af1985b7af61dbadfc19b352dae51a323f3a547a6
+        run: |
+          archive="$RUNNER_TEMP/vulkansdk-macos-$VULKAN_SDK_VERSION.zip"
+          curl -fsSL "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/mac/vulkansdk-macos-$VULKAN_SDK_VERSION.zip?Human=true" -o "$archive"
+          echo "$VULKAN_SDK_SHA256  $archive" | shasum -a 256 -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/vulkansdk-installer"
+          installer="$(find "$RUNNER_TEMP/vulkansdk-installer" -maxdepth 4 -type f -path '*.app/Contents/MacOS/vulkansdk-*' | head -n 1)"
+          sudo "$installer" --root "$RUNNER_TEMP/vulkansdk" --accept-licenses --default-answer --confirm-command install
+          kosmickrisp="$RUNNER_TEMP/vulkansdk/macOS/lib/libvulkan_kosmickrisp.dylib"
+          test -f "$kosmickrisp"
+          echo "UPSKALE_KOSMICKRISP=$kosmickrisp" >> "$GITHUB_ENV"
 
       - name: Package and check the sandboxed application
         run: uv run --locked --no-dev --group macos-build python scripts/package_macos.py

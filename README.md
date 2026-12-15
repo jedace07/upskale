@@ -1,30 +1,32 @@
 # Upskale
 
-A PySide6 / Qt Quick desktop image upscaler using MNN with OpenCL and Metal backends. The app
-installs its default **Real-ESRGAN General 4×** enhancement model automatically.
-There is no model file picker or manual model configuration.
+A PySide6 / Qt Quick desktop image upscaler using Tencent's [ncnn](https://github.com/Tencent/ncnn)
+with Vulkan acceleration. The app installs its default **Real-ESRGAN General 4×**
+enhancement model automatically. There is no model file picker or manual model configuration.
 
 Downloads for the current version are on the
 [releases page](https://github.com/jedace07/upskale/releases).
 
-The runtime automatically selects Metal on macOS and OpenCL on Linux and Windows,
-and falls back to the CPU when the GPU backend cannot start or fails; backend
-selection is internal. The macOS package targets Apple silicon.
+The runtime uses Vulkan on Linux, Windows and macOS, and falls back to the CPU
+when no hardware Vulkan GPU is available or when GPU inference fails; backend
+selection is internal. Software Vulkan drivers such as `llvmpipe` are skipped in
+favor of native CPU execution. The macOS package targets Apple silicon, prefers
+KosmicKrisp on macOS 26 and newer, and falls back to MoltenVK on earlier macOS
+versions.
 
 ## Run
 
-Python 3.13 is selected by `.python-version`, matching the KDE Flatpak runtime
-the app is moving to. Python 3.14 still works; Python 3.15 support is deferred
-until MNN publishes a compatible wheel. Use
-[uv](https://docs.astral.sh/uv/) to manage the environment. The runtime build
-helper supports Linux, Windows x64 with MSVC, and Apple silicon Macs with Xcode.
+Python 3.13 is selected by `.python-version`, matching the KDE Flatpak runtime.
+Python 3.14 still works. Use [uv](https://docs.astral.sh/uv/) to manage the
+environment. Official `ncnn` wheels include Vulkan support out of the box, so no
+separate native runtime build is required.
 
 For Windows, download and run `upskale-windows-x86_64-setup.exe`. The installer
 installs Upskale for the current user under `%LOCALAPPDATA%\Programs\Upskale`,
 creates Start menu and desktop shortcuts, and registers an uninstaller in Windows
 Settings. Launch **Upskale** from the Start menu. The app includes its dependencies,
-the OpenCL runtime and the enhancement model; Python is not required.
-A GPU driver with OpenCL makes upscaling faster, but is not required. The installer displays the full
+the ncnn Vulkan runtime and the enhancement model; Python is not required.
+A GPU driver with Vulkan makes upscaling faster, but is not required. The installer displays the full
 **Mozilla Public License 2.0** and installs its text alongside the application.
 
 ```bash
@@ -32,72 +34,41 @@ uv sync
 uv run upskale
 ```
 
-On first launch, the app downloads and verifies the 4.9 MB default model. It
+On first launch, the app downloads and verifies the 2.4 MB default model. It
 shows download progress and caches the model for offline use. Add images,
 choose the output size and folder, and upscale. GPU acceleration is automatic.
 Without a usable GPU, upscaling runs on the CPU, and the status bar says so.
 Use **Retry setup** in **Diagnostics** to retry model installation and check the runtime again.
 
-On a fresh development machine, build the GPU runtime once:
-
-```bash
-uv run python scripts/build_mnn.py
-uv run upskale
-```
-
-The build needs `git`, `cmake`, `ninja`, a C++ compiler and internet access. It
-uses uv-managed Python development headers and a separate build environment.
-Compilation can take several minutes; `--jobs 4` limits parallel compilation.
-Ninja is found on `PATH` as `ninja` or `ninja-build`; pass `--ninja PATH` to use
-a different one. Neither root privileges nor system-wide library modifications
-are required.
-
-On Windows, install Visual Studio 2022 Build Tools with **Desktop development
-with C++** and a Windows SDK, plus uv, Git, CMake and Ninja. Open the **x64 Native
-Tools Command Prompt for VS 2022**, change to the repository directory, then run:
-
-```bat
-uv sync
-uv run python scripts/build_mnn.py --jobs 4
-uv run upskale
-```
-
-Use x64 Python 3.13 and the x64 toolchain. The helper builds OpenCL support
-into a static MNN runtime and installs the Python extension for the app; the
-standard MNN wheel is not a substitute for this GPU build. Install current GPU
-drivers providing OpenCL. A separate OpenCL SDK is not
-required. Qt uses its native Windows file dialogs.
-
-The runtime is installed in the user's application data directory, separately
-from `.venv`. Normal `uv sync` does not remove it. The app prefers this runtime
-on subsequent worker launches, including after retrying setup from Diagnostics.
-Rebuilding checks that the new runtime imports before switching to it, then
-removes runtimes from earlier builds.
-Changing Python minor versions requires rebuilding for that Python ABI.
+Install current GPU drivers providing Vulkan on Linux and Windows (no Vulkan SDK
+is required). On macOS, the `ncnn` wheel bundles MoltenVK; on Apple silicon Macs
+running macOS 26 or newer, Upskale automatically prefers KosmicKrisp
+(`libvulkan_kosmickrisp.dylib`) when installed via the LunarG Vulkan SDK or
+bundled in `Upskale.app`. You can also override the Vulkan driver with
+`NCNN_VULKAN_DRIVER`, `VK_ICD_FILENAMES`, or `VK_DRIVER_FILES`.
 
 ## Default model
 
 The app uses `realesr-general-x4v3`, a compact general-purpose Real-ESRGAN model
-by Xintao Wang, converted to MNN in
-[Lucchetto/Real-ESRGAN-models](https://github.com/Lucchetto/Real-ESRGAN-models/tree/mnn).
-The download is pinned to conversion commit
-`095c5d0cf5ae6bd23e7d6b046cac5f63e8b4ecc8`:
+by Xintao Wang, converted to ncnn in
+[upscayl/custom-models](https://github.com/upscayl/custom-models).
+The download is pinned to commit
+`500e6a0e8d60b1bf89c685391ef464f3b909b786`:
 
-- Size: 4,865,320 bytes.
-- SHA-256: `4a8999e30500cd550cc807b53a6af8153390aa39bdc61b2fe53b20c2141dc442`.
+- Graph (`.param`): 5,019 bytes, SHA-256 `22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714`.
+- Weights (`.bin`): 2,435,272 bytes, SHA-256 `85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1`.
 - Native enlargement: 4× width and height.
-- RGB, float32, 0–1 pixel values, with MNN's packed input tensor layout.
+- RGB, float32, 0–1 pixel values in CHW layout.
 
-Downloads use a scratch file and are published only after verifying the exact
-size and SHA-256. Every reuse checks the cached file's integrity. Corrupt files
-are downloaded again; valid files work offline. No images are uploaded. The
-[Real-ESRGAN license](src/upskale/licenses/Real-ESRGAN.txt) is included
-and copied alongside the downloaded model.
+Downloads use scratch files and are published only after verifying the exact
+size and SHA-256 of each file. Every reuse checks the cached files' integrity.
+Corrupt files are downloaded again; valid files work offline. No images are
+uploaded. The [Real-ESRGAN license](src/upskale/licenses/Real-ESRGAN.txt) is
+included and copied alongside the downloaded model.
 
 On Linux, persistent files normally live under
-`~/.local/share/upskale/`: `models/` for weights and `runtimes/` for
-per-Python native packages. XDG application-data overrides are respected.
-On Windows the same data lives under `%LOCALAPPDATA%\upskale\`.
+`~/.local/share/upskale/models/`. XDG application-data overrides are respected.
+On Windows the same data lives under `%LOCALAPPDATA%\upskale\models\`.
 
 ## Interface and native file selection
 
@@ -131,7 +102,7 @@ The `upskale` package, in `src/upskale`, is split by responsibility:
 
 - `core/` holds pure logic shared by both processes, with no Qt: the request
   model, image tiling, model download, and the typed worker events.
-- `worker/` is the inference process: MNN loading and the batch runner.
+- `worker/` is the inference process: ncnn loading and the batch runner.
 - `logic/` is the desktop process's state, using QtCore only: the `Session`
   (queue, preferences, batch and setup lifecycle), the image list model, typed
   settings, and the `WorkerHost` that runs and talks to the worker.
@@ -151,7 +122,7 @@ continues on the CPU in the same worker. When native code crashes or the probe
 hangs, the desktop app repeats setup without the GPU, or reruns the unfinished
 images of the batch on the CPU.
 The desktop app sends the batch request as JSON on the worker's stdin, and the
-worker reports one JSON event per line on stdout. MNN prints its own logs to
+worker reports one JSON event per line on stdout. Native code may write logs to
 the same stream, so event lines carry a prefix and all other output goes to the
 diagnostics panel. Both sides share the pydantic models in `core/events.py`.
 
@@ -220,12 +191,11 @@ KDE 6.11 runtime with Python 3.13 and takes PySide6 from the
 the app and the KDE frameworks share one Qt. The runtime branch therefore sets
 the Flatpak's Qt, PySide6 and Python versions; `uv.lock` sets them everywhere
 else. The build drops the base app's unused WebEngine and development files,
-builds the pinned MNN runtime with OpenCL, and bundles the verified enhancement
-model. The other Python dependencies are downloaded from the pinned sources in
-`flatpak/python-dependencies.yaml`. Upskale, those dependencies, MNN and the
-model install in their own `/app/upskale` tree, which `flatpak/upskale.sh`
-starts through `PYTHONPATH`. That tree is the Linux release tarball FlatPark's
-package uses, as described under [FlatPark](#flatpark).
+installs the pinned Python wheels (including Vulkan-enabled `ncnn`) from
+`flatpak/python-dependencies.yaml`, and bundles the verified enhancement model.
+Upskale, those dependencies and the model install in their own `/app/upskale`
+tree, which `flatpak/upskale.sh` starts through `PYTHONPATH`. That tree is the
+Linux release tarball FlatPark's package uses, as described under [FlatPark](#flatpark).
 
 `flatpak/python-dependencies.yaml` and `flatpak/uv.yaml` are generated. After
 changing `uv.lock`, `.python-version` or the `uv_build` requirement, regenerate
@@ -282,12 +252,9 @@ key whenever its own portal request fails, as it does for drags from Dolphin.
 before the drag source ends the transfer. Other permissions are limited to GPU rendering and compute,
 Wayland, fallback X11, and shared IPC for X11. The sandbox has no network, audio, unrestricted device,
 or unrestricted D-Bus permissions. The bundled model makes offline startup
-and processing possible without a host Python environment or a user-built MNN
-runtime. Host GPU drivers must still be available through Flatpak's graphics
-extensions; OpenCL availability depends on the driver's support in the sandbox.
-NVIDIA's extension includes its OpenCL driver. AMD and Intel GPUs get only Mesa's
-rusticl, which Mesa leaves disabled for their drivers, so they upscale on the
-CPU.
+and processing possible without a host Python environment. Host GPU drivers must
+still be available through Flatpak's graphics extensions; AMD, Intel and NVIDIA
+Vulkan drivers all work in the sandbox through `--device=dri`.
 
 ### FlatPark
 
@@ -343,10 +310,11 @@ Build artifacts:
 
 - `upskale-x86_64.flatpak` for Linux.
 - `upskale-windows-x86_64-setup.exe` for Windows, an offline Qt Installer Framework
-  installer containing the standalone application, dependencies, the OpenCL
+  installer containing the standalone application, dependencies, the ncnn Vulkan
   runtime, the enhancement model and license texts.
 - `upskale-macos-arm64.zip` for Apple silicon, a sandboxed, ad hoc signed
-  `Upskale.app` with the Metal runtime and the enhancement model.
+  `Upskale.app` with the ncnn Vulkan runtime (KosmicKrisp for macOS 26+ with
+  MoltenVK fallback) and the enhancement model.
 
 All builds must succeed before **Build draft release** creates the draft
 release. Run **Build packages** manually from the Actions tab to download build
@@ -355,10 +323,10 @@ run a workflow, except Dependabot's.
 
 The workflow runs a CPU-only smoke check on Linux and validates the Windows
 installation. It does not install the `dev` dependency group or run lint checks. The Windows
-job builds MNN with MSVC, compiles the application with `pyside6-deploy` (Nuitka in
+job compiles the application with `pyside6-deploy` (Nuitka in
 standalone mode), checks that the compiled application can load its workspace
 without downloading a model, then wraps it with Qt Installer Framework's `binarycreator`.
-Before uploading the installer, it installs the package on Windows, checks the GUI's MNN worker
+Before uploading the installer, it installs the package on Windows, checks the GUI's ncnn worker
 handshake, verifies that cancelling from the Start menu uninstall shortcut preserves
 the application, then uninstalls through Windows Settings and checks that
 the installation directory, shortcut and Windows Settings entry are gone.
@@ -381,7 +349,6 @@ and install the build tools and Qt Installer Framework:
 ```bat
 uv sync --group windows-build
 powershell -NoProfile -File scripts\install_qt_ifw.ps1 -Destination C:\Qt\IFW-4.11
-uv run --group windows-build python scripts/build_mnn.py --jobs 4
 uv run --group windows-build python scripts/package_windows.py --binarycreator C:\Qt\IFW-4.11\bin\binarycreator.exe
 ```
 
@@ -411,17 +378,19 @@ xattr -dr com.apple.quarantine /Applications/Upskale.app
 
 ## macOS build
 
-On an Apple silicon Mac, install Xcode, uv, Git, CMake, and Ninja. Use a native
-arm64 Python, not a Rosetta shell. Build the Metal runtime and package the app:
+On an Apple silicon Mac, install Xcode and uv. Use a native arm64 Python, not a
+Rosetta shell. To bundle KosmicKrisp for macOS 26+ (alongside the MoltenVK
+fallback shipped in the `ncnn` wheel), install the LunarG Vulkan SDK and pass
+`--kosmickrisp` (or set `VULKAN_SDK` / `UPSKALE_KOSMICKRISP`):
 
 ```bash
 uv sync --locked --no-dev --group macos-build
-uv run --locked --no-dev --group macos-build python scripts/build_mnn.py --jobs 3
-uv run --locked --no-dev --group macos-build python scripts/package_macos.py
+uv run --locked --no-dev --group macos-build python scripts/package_macos.py --kosmickrisp "$VULKAN_SDK/lib/libvulkan_kosmickrisp.dylib"
 ```
 
 The script creates `dist/upskale-macos-arm64.zip` with `Upskale.app`,
-the Metal runtime, and a verified model. The app and its worker use App Sandbox.
+the ncnn Vulkan runtime (KosmicKrisp + MoltenVK fallback), and a verified model.
+The app and its worker use App Sandbox.
 The app has no network entitlement and gives the worker temporary access to the
 selected images and output folder for each batch. The output defaults to a folder
 inside the app container. To save elsewhere, use **Choose folder** and select the
@@ -430,13 +399,13 @@ folder again after relaunching the app.
 CI checks the signatures, QML startup, packaged worker imports, model integrity,
 and that neither process can write to an unselected file. On a real Mac, use the
 native pickers to select an image and an output folder outside the app container.
-Run a 0.5× resize to test access, then a 2× upscale to test Metal. Confirm the
+Run a 0.5× resize to test access, then a 2× upscale to test Vulkan. Confirm the
 results are saved to the chosen folder and can be previewed in the app.
 
 ## Development
 
 ```bash
-uv sync --extra mnn
+uv sync
 uv run ruff check
 uv run ruff format --check
 uv run pyright
@@ -447,9 +416,9 @@ uv build
 ```
 
 `uv run python scripts/smoke_test.py` checks software-rendered QML startup and
-a worker resize without a GPU. With the native MNN runtime, `--cpu` runs one real
-inference tile on the CPU and `--gpu` one on the GPU, failing if it fell back.
-Hosted CI does not require OpenCL or Metal inference.
+a worker resize without a GPU. `--cpu` runs one real inference tile on the CPU
+and `--gpu` one on Vulkan, failing if it fell back.
+Hosted CI does not require Vulkan GPU inference.
 
 Pyright runs in strict mode over `src` and `scripts`. PySide6's bundled
 type stubs miss a few things, such as typed `Property` descriptors, so
@@ -485,7 +454,7 @@ review. `flatpak/python-dependencies.yaml` pins its wheels separately, so
 regenerate it with `scripts/flatpak_dependencies.py` to bring new versions to
 the Flatpak.
 
-Availability is reported by MNN; inference checks
+Availability is reported by ncnn; inference checks
 also validate output pixels so a successful probe alone is not treated as proof.
 
 ## License

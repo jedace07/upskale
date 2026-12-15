@@ -93,9 +93,9 @@ def check_worker(application: Path, script: Path, log: Path) -> None:
                 controls = inspect_ui(script, 'Upskale', 'Diagnostics')
                 diagnostics = '\n'.join(item['Value'] for item in controls)
 
-                # Any GPU result counts, hosted runners load MNN but have no OpenCL GPU
+                # Any GPU result counts, hosted runners load ncnn but have no Vulkan GPU
                 if 'GPU runtime:' in diagnostics:
-                    print('Installed GUI received the MNN worker handshake.', flush=True)
+                    print('Installed GUI received the ncnn worker handshake.', flush=True)
                     return
 
                 if 'crashed' in diagnostics or 'failed to start' in diagnostics:
