@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# ncnn GpuInfo::type() values; software Vulkan devices are slower than native CPU SIMD
+# Values returned by ncnn GpuInfo::type(); software Vulkan is slower than native CPU SIMD
 GPU_TYPE_DISCRETE = 0
 GPU_TYPE_INTEGRATED = 1
 GPU_TYPE_VIRTUAL = 2
@@ -142,26 +142,30 @@ def _pick_gpu_device(ncnn: Any) -> tuple[int, str] | None:
     return None
 
 
-def _init_gpu_backend(ncnn: Any) -> tuple[Backend, bool]:
-    """Create a Vulkan instance and return the selected backend and whether an instance is open."""
+def _init_gpu_backend(ncnn: Any) -> Backend:
+    """Create a Vulkan instance when a hardware GPU is available.
+
+    Invariant: a Vulkan instance remains open if and only if the returned
+    backend has ``gpu=True``.
+    """
     if kosmickrisp := _kosmickrisp_driver():
         logger.info('Trying KosmicKrisp Vulkan driver: %s', kosmickrisp)
         if int(ncnn.create_gpu_instance(str(kosmickrisp))) == 0:
             device = _pick_gpu_device(ncnn)
             if device is not None:
-                return _vulkan_backend(*device), True
+                return _vulkan_backend(*device)
             ncnn.destroy_gpu_instance()
         logger.info('KosmicKrisp unavailable, falling back to default Vulkan driver')
 
     if int(ncnn.create_gpu_instance()) != 0:
-        return CPU, False
+        return CPU
 
     device = _pick_gpu_device(ncnn)
     if device is None:
         ncnn.destroy_gpu_instance()
-        return CPU, False
+        return CPU
 
-    return _vulkan_backend(*device), True
+    return _vulkan_backend(*device)
 
 
 def _vulkan_backend(device_index: int, device_name: str) -> Backend:
@@ -175,8 +179,8 @@ def select_backend(ncnn: Any, *, allow_gpu: bool = True) -> Backend:
     if not allow_gpu:
         return CPU
 
-    backend, created = _init_gpu_backend(ncnn)
-    if created:
+    backend = _init_gpu_backend(ncnn)
+    if backend.gpu:
         # Release the probe context immediately so nothing holds a GPU handle
         ncnn.destroy_gpu_instance()
     return backend
@@ -186,16 +190,13 @@ def open_runner(model: ModelPaths, scale: int, *, allow_gpu: bool = True) -> Ncn
     """Load the model on Vulkan when a hardware GPU works, ending on the CPU."""
     ncnn = import_ncnn()
     if allow_gpu:
-        backend, created = _init_gpu_backend(ncnn)
+        backend = _init_gpu_backend(ncnn)
         if backend.gpu:
             try:
-                return NcnnRunner(model, scale, backend, owns_gpu_instance=created)
+                return NcnnRunner(model, scale, backend, owns_gpu_instance=True)
             except InferenceError:
                 logger.exception('%s could not load the model, using the CPU', backend.name)
-                if created:
-                    ncnn.destroy_gpu_instance()
-        elif created:
-            ncnn.destroy_gpu_instance()
+                ncnn.destroy_gpu_instance()
 
     return NcnnRunner(model, scale, CPU)
 
@@ -261,6 +262,10 @@ class NcnnRunner:
 
     def infer(self, pixels: FloatImage) -> FloatImage:
         """Execute one tile and validate its spatial scale and pixel values."""
+        if self._closed:
+            msg = 'Inference runner has already been closed.'
+            raise InferenceError(msg)
+
         # Move channels first into a contiguous float32 CHW array in [0, 1]
         data = np.ascontiguousarray(pixels.transpose(2, 0, 1))
         mat_in = self._ncnn.Mat(data)

@@ -10,9 +10,9 @@ Downloads for the current version are on the
 The runtime uses Vulkan on Linux, Windows and macOS, and falls back to the CPU
 when no hardware Vulkan GPU is available or when GPU inference fails; backend
 selection is internal. Software Vulkan drivers such as `llvmpipe` are skipped in
-favor of native CPU execution. The macOS package targets Apple silicon, prefers
-KosmicKrisp on macOS 26 and newer, and falls back to MoltenVK on earlier macOS
-versions.
+favor of native CPU execution. The macOS package targets Apple silicon on macOS
+14.0 and newer, prefers KosmicKrisp on macOS 26+, and falls back to MoltenVK on
+macOS 14–15.
 
 ## Run
 
@@ -159,9 +159,9 @@ Qt the process runs on, as in the Flatpak; Kirigami found through
   resized directly without enhancement, model installation, or a GPU.
   Dimensions round to the nearest pixel, with a minimum of one pixel per side.
 - Padded tile inference, configurable tile size/padding, progress and cancellation.
-- GPU inference with automatic CPU fallback. Inference on a 16-thread desktop CPU
-  is about 8× slower than on an RTX 3080, though saving large PNGs narrows the
-  gap for whole batches.
+- GPU inference with automatic CPU fallback. Inference on a desktop CPU is
+  roughly 20× slower than Vulkan on an RTX 3080, though saving large PNGs
+  narrows the gap for whole batches.
 - A separate native inference process, preserving Qt responsiveness.
 - Static PNG, JPEG, WebP, TIFF and BMP input; 8-bit RGB/RGBA PNG output.
 - EXIF orientation and alpha preservation. Alpha uses Lanczos interpolation.

@@ -8,15 +8,20 @@ version in pyproject.toml.
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
+import operator
 import re
 import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.request import urlopen
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 PROJECT = Path(__file__).resolve().parents[1]
 FLATPAK = PROJECT / 'flatpak'
@@ -40,10 +45,86 @@ class Wheel:
     arch: str | None = None
 
 
+def python_version() -> tuple[str, str]:
+    """Return the major and minor Python version the project and runtime use."""
+    major, minor = (PROJECT / '.python-version').read_text(encoding='utf-8').strip().split('.')[:2]
+    return major, minor
+
+
 def python_tag() -> str:
     """Return the CPython tag of the Python version the project and runtime use."""
-    major, minor = (PROJECT / '.python-version').read_text(encoding='utf-8').strip().split('.')[:2]
+    major, minor = python_version()
     return f'cp{major}{minor}'
+
+
+def _linux_marker_env() -> dict[str, str]:
+    """Build the PEP 508 environment variables for the Linux Flatpak target."""
+    major, minor = python_version()
+    version = f'{major}.{minor}'
+    return {
+        'os_name': 'posix',
+        'sys_platform': 'linux',
+        'platform_system': 'Linux',
+        'implementation_name': 'cpython',
+        'python_version': version,
+        'python_full_version': f'{version}.0',
+    }
+
+
+_STRING_OPS: dict[type[ast.cmpop], Callable[[str, str], bool]] = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.In: lambda left, right: left in right,
+    ast.NotIn: lambda left, right: left not in right,
+}
+
+_VERSION_OPS: dict[type[ast.cmpop], Callable[[tuple[int, ...], tuple[int, ...]], bool]] = {
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+}
+
+
+def _eval_marker(node: ast.expr, env: dict[str, str]) -> bool:
+    """Evaluate a PEP 508 marker expression AST against a target environment."""
+    if isinstance(node, ast.BoolOp):
+        values = (_eval_marker(child, env) for child in node.values)
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
+        left = _marker_value(node.left, env)
+        right = _marker_value(node.comparators[0], env)
+        op_type = type(node.ops[0])
+        if string_op := _STRING_OPS.get(op_type):
+            return string_op(left, right)
+        if version_op := _VERSION_OPS.get(op_type):
+            return version_op(_version_tuple(left), _version_tuple(right))
+
+    msg = f'Unsupported dependency marker expression: {ast.dump(node)}'
+    raise ValueError(msg)
+
+
+def _marker_value(node: ast.expr, env: dict[str, str]) -> str:
+    if isinstance(node, ast.Name) and node.id in env:
+        return env[node.id]
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    msg = f'Unsupported marker operand: {ast.dump(node)}'
+    raise ValueError(msg)
+
+
+def _version_tuple(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split('.'))
+
+
+def _applies_to_linux(marker: str, env: dict[str, str]) -> bool:
+    """Return whether a PEP 508 marker evaluates to True on the Linux Flatpak target."""
+    cleaned = marker.strip()
+    if not cleaned:
+        return True
+    tree = ast.parse(cleaned, mode='eval')
+    return _eval_marker(tree.body, env)
 
 
 def uv_version() -> str:
@@ -75,10 +156,11 @@ def runtime_packages() -> dict[str, str]:
         text=True,
     ).stdout
 
+    env = _linux_marker_env()
     packages: dict[str, str] = {}
     for line in exported.splitlines():
         spec, _, marker = line.partition(';')
-        if 'win32' in marker or 'darwin' in marker:
+        if not _applies_to_linux(marker, env):
             continue
         name, version = spec.strip().split('==')
         if not BASEAPP_PACKAGES.match(name):

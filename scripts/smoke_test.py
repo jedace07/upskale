@@ -14,8 +14,16 @@ from PIL import Image
 
 from upskale.core.config import UpscaleRequest
 from upskale.core.events import Complete, EngineReady, Saved, decode
+from upskale.worker.engine import import_ncnn
 
 logger = logging.getLogger(__name__)
+
+
+def check_runtime() -> None:
+    """Confirm ncnn loads and can construct a network offline without touching a GPU."""
+    ncnn = import_ncnn()
+    net = ncnn.Net()
+    net.clear()
 
 
 def check_worker(directory: Path, *, backend: str | None) -> None:
@@ -61,6 +69,7 @@ def main() -> None:
     parser.add_argument('--cpu', action='store_true', help='also run a real CPU inference tile')
     parser.add_argument('--gpu', action='store_true', help='also run a real GPU inference tile')
     args = parser.parse_args()
+    check_runtime()
     subprocess.run(
         [sys.executable, '-m', 'upskale'],
         check=True,

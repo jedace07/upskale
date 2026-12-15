@@ -32,7 +32,7 @@ from upskale.core.events import (
 )
 from upskale.core.imaging import load_image, save_output, upscale_image
 from upskale.core.macos_sandbox import check_sandbox_write_denied, resolve_bookmarks
-from upskale.core.models import DEFAULT_MODEL, ModelPaths, ensure_default_model
+from upskale.core.models import DEFAULT_MODEL, ensure_default_model
 from upskale.paths import uses_macos_sandbox
 from upskale.worker.engine import (
     CPU,
@@ -45,6 +45,8 @@ from upskale.worker.engine import (
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from upskale.core.models import ModelPaths
 
 logger = logging.getLogger(__name__)
 
