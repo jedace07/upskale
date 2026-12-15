@@ -70,17 +70,24 @@ def main() -> None:
     parser.add_argument('--gpu', action='store_true', help='also run a real GPU inference tile')
     args = parser.parse_args()
     check_runtime()
-    subprocess.run(
-        [sys.executable, '-m', 'upskale'],
-        check=True,
-        timeout=30,
-        env={
+    # Check each non-Kirigami shell that can run on this host's Qt Quick styles
+    shell_checks: list[tuple[str | None, str | None]] = (
+        [('fusion', 'Fusion'), ('windows', 'FluentWinUI3'), ('macos', 'Fusion')]
+        if sys.platform == 'linux'
+        else [(None, None)]
+    )
+    for shell, style in shell_checks:
+        env = {
             **os.environ,
             'UPSKALE_STARTUP_CHECK': '1',
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
-        },
-    )
+        }
+        if shell is not None:
+            env['UPSKALE_SHELL'] = shell
+        if style is not None:
+            env['QT_QUICK_CONTROLS_STYLE'] = style
+        subprocess.run([sys.executable, '-m', 'upskale'], check=True, timeout=30, env=env)
     with TemporaryDirectory(prefix='upskale-smoke-') as directory:
         check_worker(Path(directory), backend=None)
         backends = [name for name, wanted in (('cpu', args.cpu), ('gpu', args.gpu)) if wanted]

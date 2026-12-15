@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Upskale
 import Upskale.Views
 
-// The window for Qt without Kirigami: Windows, macOS and development runs
+// The window for non-KDE Linux desktops, styled with Qt Quick's Fusion style
 ApplicationWindow {
     id: root
     required property AppController controller
@@ -22,7 +22,7 @@ ApplicationWindow {
         controller: root.controller
         pickers: filePickers
         onSettingsRequested: settingsDrawer.open()
-        onDiagnosticsRequested: diagnosticsDrawer.open()
+        onDiagnosticsRequested: diagnosticsDialog.open()
     }
     header: ToolBar {
         leftPadding: Tokens.largeSpacing
@@ -85,46 +85,10 @@ ApplicationWindow {
         if (wide)
             settingsDrawer.close();
     }
-    Drawer {
-        id: diagnosticsDrawer
-        objectName: "diagnosticsDrawer"
-        edge: Qt.BottomEdge
-        width: root.width
-        height: Math.min(Tokens.gridUnit * 18, root.height * 0.5)
-        interactive: false
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Tokens.largeSpacing
-            spacing: Tokens.largeSpacing
-            RowLayout {
-                Layout.fillWidth: true
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Diagnostics · Upskale %1").arg(Qt.application.version)
-                    font.pointSize: Application.font.pointSize * 1.3
-                    Accessible.role: Accessible.Heading
-                }
-                Button {
-                    objectName: "retrySetupButton"
-                    action: appActions.retrySetup
-                }
-                ToolButton {
-                    icon.name: "dialog-close"
-                    text: qsTr("Close diagnostics")
-                    display: AbstractButton.IconOnly
-                    ToolTip.text: text
-                    ToolTip.visible: hovered
-                    onClicked: diagnosticsDrawer.close()
-                }
-            }
-            ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                DiagnosticsView {
-                    controller: root.controller
-                }
-            }
-        }
+    DiagnosticsDialog {
+        id: diagnosticsDialog
+        controller: root.controller
+        actions: appActions
     }
     Shortcut {
         sequences: [StandardKey.Open]

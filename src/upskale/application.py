@@ -23,7 +23,7 @@ from upskale.ui.shell import (
     choose_shell,
     configure_style,
     create_application,
-    uses_kde_style,
+    uses_fusion_style,
 )
 from upskale.ui.view import Ui
 from upskale.version import application_version
@@ -45,7 +45,7 @@ class Upskale:
         self,
         *,
         settings: QSettings | None = None,
-        shell: Shell = Shell.PLAIN,
+        shell: Shell = Shell.FUSION,
         start_setup: bool = True,
     ) -> None:
         # Order matters, each part may use the ones above it
@@ -110,8 +110,8 @@ def run() -> int:
     if is_compiled() and not sandboxed:
         qt.setWindowIcon(QIcon(str(Path(sys.executable).with_name('Upskale.ico'))))
 
-    # KDE apps follow the desktop's font settings, which the user chose deliberately
-    if not uses_kde_style():
+    # Native styles keep their platform typography; Fusion gets a readable floor on Linux
+    if uses_fusion_style():
         font = qt.font()
         font.setPointSizeF(max(MIN_FONT_SIZE, font.pointSizeF()))
         qt.setFont(font)

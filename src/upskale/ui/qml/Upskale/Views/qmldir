@@ -4,6 +4,7 @@ singleton ScaleChoices 1.0 ScaleChoices.qml
 AdvancedSettings 1.0 AdvancedSettings.qml
 AppActions 1.0 AppActions.qml
 ComparisonView 1.0 ComparisonView.qml
+DiagnosticsDialog 1.0 DiagnosticsDialog.qml
 DiagnosticsView 1.0 DiagnosticsView.qml
 EmptyState 1.0 EmptyState.qml
 FilePickers 1.0 FilePickers.qml
