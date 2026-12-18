@@ -1,6 +1,6 @@
 # Upskale
 
-Upskale is a local image upscaler and resizer built with PySide6 and [ncnn](https://github.com/Tencent/ncnn). It enlarges images up to 4× using Real-ESRGAN (`realesr-general-x4v3`) on your GPU via Vulkan, falling back to the CPU when no Vulkan GPU is available.
+Upskale is a local image upscaler and resizer built with Qt Quick, C++ and [ncnn](https://github.com/Tencent/ncnn). It enlarges images up to 4× using Real-ESRGAN (`realesr-general-x4v3`) on your GPU via Vulkan, falling back to the CPU when no Vulkan GPU is available.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="flatpak/screenshots/dark.png">
@@ -17,7 +17,7 @@ Upskale is a local image upscaler and resizer built with PySide6 and [ncnn](http
 
 ## Install
 
-Grab a build from [Releases](https://github.com/jedace07/upskale/releases). Packaged builds include the runtime and model, so Python isn't needed.
+Grab a build from [Releases](https://github.com/jedace07/upskale/releases). Packaged builds include the runtime and model.
 
 ### Linux (Flatpak)
 
@@ -39,22 +39,35 @@ xattr -dr com.apple.quarantine /Applications/Upskale.app
 
 ## Run from source
 
-Needs Python 3.13 or 3.14 and [uv](https://docs.astral.sh/uv/):
+Upskale builds with CMake against Qt 6.11. The simplest way to get the right Qt on Linux is the KDE SDK:
 
 ```sh
-uv sync
-uv run upskale
+flatpak install org.kde.Sdk//6.11
+flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c \
+  "cmake -S . -B build/cpp -G Ninja && cmake --build build/cpp"
+flatpak run --socket=wayland --socket=fallback-x11 --device=dri --filesystem="$PWD" \
+  --command=build/cpp/bin/upskale org.kde.Sdk//6.11
 ```
 
-On first launch, Upskale downloads and caches the 2.4 MB model automatically.
+The first configure downloads ncnn and the 2.4 MB model.
 
 ## Development
+
+The C++ code follows `.clang-format` and `.clang-tidy`. Pass `-DUPSKALE_WERROR=ON` to treat compiler warnings as errors.
+
+Check a build with the smoke test, which starts each QML shell and runs the worker on tiny jobs:
+
+```sh
+flatpak run --filesystem="$PWD" --command=python3 org.kde.Sdk//6.11 \
+  scripts/smoke_test.py build/cpp/bin --shell kirigami --shell fusion --cpu
+```
+
+The packaging scripts for Windows, macOS and Linux tarballs live in [`scripts/`](scripts/) and run with [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uv run ruff check
 uv run ruff format --check
 uv run pyright
-uv run python scripts/smoke_test.py
 ```
 
 Build and install the Flatpak locally:
@@ -65,10 +78,8 @@ flatpak build-bundle repo upskale-x86_64.flatpak io.github.jedace07.Upskale
 flatpak install ./upskale-x86_64.flatpak
 ```
 
-Packaging scripts for Windows, macOS, and Linux tarballs live in [`scripts/`](scripts/).
-
 ## License
 
 [Mozilla Public License 2.0](LICENSE).
 
-The `realesr-general-x4v3` model is under the [BSD 3-Clause License](src/upskale/licenses/Real-ESRGAN.txt). Screenshots use photos from KDE Plasma wallpapers (LGPL-3.0) by Ian Hex, Martin Klapetek, Maciej Wiklo, and Dmitri Popov.
+The `realesr-general-x4v3` model is under the [BSD 3-Clause License](src/licenses/Real-ESRGAN.txt). Screenshots use photos from KDE Plasma wallpapers (LGPL-3.0) by Ian Hex, Martin Klapetek, Maciej Wiklo, and Dmitri Popov.

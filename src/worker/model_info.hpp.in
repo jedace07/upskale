@@ -1,0 +1,16 @@
+#pragma once
+
+#include <QLatin1StringView>
+
+#include <cstdint>
+
+// Filled in by CMake from cmake/Model.cmake
+namespace Upskale::ModelInfo
+{
+inline constexpr QLatin1StringView stem{"@UPSKALE_MODEL_STEM@"};
+inline constexpr int scale = @UPSKALE_MODEL_SCALE@;
+inline constexpr QLatin1StringView paramSha256{"@UPSKALE_MODEL_PARAM_SHA256@"};
+inline constexpr std::int64_t paramSize = @UPSKALE_MODEL_PARAM_SIZE@;
+inline constexpr QLatin1StringView weightsSha256{"@UPSKALE_MODEL_WEIGHTS_SHA256@"};
+inline constexpr std::int64_t weightsSize = @UPSKALE_MODEL_WEIGHTS_SIZE@;
+}

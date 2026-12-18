@@ -1,0 +1,9 @@
+#pragma once
+
+#include <QLatin1StringView>
+
+namespace Upskale
+{
+// Filled in by CMake from the project version
+inline constexpr QLatin1StringView applicationVersion{"@UPSKALE_VERSION@"};
+}

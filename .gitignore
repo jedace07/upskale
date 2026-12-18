@@ -3,8 +3,6 @@ __pycache__/
 *.py[oc]
 build/
 dist/
-wheels/
-*.egg-info
 
 # Virtual environments
 .venv
@@ -14,6 +12,3 @@ wheels/
 flatpak-build/
 flatpak-repo/
 *.flatpak
-
-# QML tooling metadata from pyside6-project build
-/Upskale/
