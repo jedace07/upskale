@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -85,7 +86,10 @@ class WorkerHost(QObject):
         process.finished.connect(self._on_finished)
         process.errorOccurred.connect(self._on_error)
 
-        if is_compiled():
+        # The C++ port's worker speaks the same protocol, so the app can run it instead
+        if override := os.environ.get('UPSKALE_WORKER'):
+            process.start(override, [f'--{mode}'])
+        elif is_compiled():
             executable = QCoreApplication.applicationFilePath()
             if uses_macos_sandbox():
                 executable = str(Path(executable).with_name(MACOS_WORKER))
