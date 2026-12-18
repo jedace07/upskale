@@ -8,7 +8,7 @@ requires-python = ">=3.13,<3.15"
 [dependency-groups]
 dev = [
     "pyright>=1.1.414",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
 ]
 # Renders the app icon for the Windows and macOS packages
 packaging = [
