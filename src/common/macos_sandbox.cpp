@@ -5,6 +5,7 @@
 
 #ifdef Q_OS_MACOS
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 
 #include <CoreFoundation/CoreFoundation.h>
@@ -24,8 +25,52 @@ QString text(const char *source)
 {
     return QCoreApplication::translate("Upskale", source);
 }
+
+// Serialize a bookmark with implicit scope from a path the app can already reach
+std::expected<QString, QString> bookmarkFor(const QString &path, bool directory)
+{
+    const QByteArray encoded = QFile::encodeName(path);
+    const CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8 *>(encoded.constData()), encoded.size(), directory);
+    if (url == nullptr) {
+        return std::unexpected(text("Could not create a file URL for %1").arg(path));
+    }
+    const CFDataRef data = CFURLCreateBookmarkData(nullptr, url, 0, nullptr, nullptr, nullptr);
+    CFRelease(url);
+    if (data == nullptr) {
+        return std::unexpected(text("Could not share access to %1. Choose it again in the file picker.").arg(path));
+    }
+    const QByteArray bytes(reinterpret_cast<const char *>(CFDataGetBytePtr(data)), CFDataGetLength(data));
+    CFRelease(data);
+    return QString::fromLatin1(bytes.toHex());
+}
 }
 #endif
+
+std::expected<QStringList, QString> shareJobPaths(const QStringList &images, const QString &outputDir)
+{
+    QStringList bookmarks;
+#ifdef Q_OS_MACOS
+    if (!QDir().mkpath(outputDir)) {
+        return std::unexpected(text("Could not create the output folder %1.").arg(outputDir));
+    }
+    for (const QString &image : images) {
+        auto bookmark = bookmarkFor(image, false);
+        if (!bookmark) {
+            return std::unexpected(bookmark.error());
+        }
+        bookmarks.append(*bookmark);
+    }
+    auto folder = bookmarkFor(outputDir, true);
+    if (!folder) {
+        return std::unexpected(folder.error());
+    }
+    bookmarks.append(*folder);
+#else
+    Q_UNUSED(images)
+    Q_UNUSED(outputDir)
+#endif
+    return bookmarks;
+}
 
 std::expected<void, QString> checkSandboxWriteDenied()
 {

@@ -6,12 +6,22 @@ qt_add_executable(upskale
     main.cpp
     dialogs.cpp
     dialogs.hpp
+    file_transfer.cpp
+    file_transfer.hpp
     icons.cpp
     icons.hpp
     image_queue.cpp
     image_queue.hpp
+    preview.cpp
+    preview.hpp
+    session.cpp
+    session.hpp
+    settings.cpp
+    settings.hpp
     shell.cpp
     shell.hpp
+    worker_host.cpp
+    worker_host.hpp
 )
 
 set_target_properties(upskale PROPERTIES WIN32_EXECUTABLE ON)
@@ -69,7 +79,7 @@ target_link_libraries(upskale PRIVATE
 )
 
 if(LINUX)
-    target_link_libraries(upskale PRIVATE Qt6::Widgets)
+    target_link_libraries(upskale PRIVATE Qt6::DBus Qt6::Widgets)
     target_compile_definitions(upskale PRIVATE UPSKALE_KDE_STYLE)
 endif()
 

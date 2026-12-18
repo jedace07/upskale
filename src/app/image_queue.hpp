@@ -71,6 +71,15 @@ public:
     [[nodiscard]] QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
+    // Add file paths that are not queued yet, keeping the existing order
+    void append(const QStringList &paths);
+
+    void remove(int row);
+    void clear();
+
+    // Publish a processing change for exactly one delegate
+    void updateEntry(int row, EntryState state, const QString &output = {}, std::optional<double> outputScale = std::nullopt, const QString &error = {});
+
 Q_SIGNALS:
     void changed();
 

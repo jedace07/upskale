@@ -1,4 +1,4 @@
-#include "exif.hpp"
+#include "common/exif.hpp"
 
 #include <QFile>
 #include <QTransform>

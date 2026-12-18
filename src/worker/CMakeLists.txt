@@ -6,8 +6,6 @@ qt_add_executable(upskale-worker
     main.cpp
     engine.cpp
     engine.hpp
-    exif.cpp
-    exif.hpp
     imaging.cpp
     imaging.hpp
     models.cpp

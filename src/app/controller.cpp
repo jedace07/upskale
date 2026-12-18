@@ -1,12 +1,13 @@
 #include "controller.hpp"
 
 #include "common/paths.hpp"
+#include "file_transfer.hpp"
 #include "image_queue.hpp"
+#include "preview.hpp"
+#include "session.hpp"
 
-#include <QDir>
+#include <QDesktopServices>
 #include <QFileInfo>
-#include <QLoggingCategory>
-#include <QStandardPaths>
 
 using namespace Qt::StringLiterals;
 
@@ -14,135 +15,146 @@ namespace Upskale
 {
 namespace
 {
-Q_LOGGING_CATEGORY(lcController, "upskale.controller")
-
 // Shown before any result exists, matching the default 4x model
 constexpr double defaultResultScale = 4.0;
 
 // A typical photo shape, used while nothing is selected
 constexpr double defaultAspect = 1.5;
 
-// Actions log this until the session is ported in phase 2
-void notPorted(const char *action)
+// Keep the local files among URLs, which QML hands over as strings or QUrl values
+QStringList localPaths(const QVariantList &urls)
 {
-    qCInfo(lcController) << action << "is not ported yet";
+    QStringList paths;
+    for (const QVariant &value : urls) {
+        const QUrl url = value.metaType() == QMetaType::fromType<QUrl>() ? value.toUrl() : QUrl(value.toString());
+        if (url.isLocalFile()) {
+            paths.append(url.toLocalFile());
+        }
+    }
+    return paths;
 }
 }
 
-AppController::AppController(QObject *parent)
+AppController::AppController(Session *session, QObject *parent)
     : QObject(parent)
-    , m_queue(new ImageQueue(this))
+    , m_session(session)
 {
-    const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    m_outputDirectory = (pictures.isEmpty() ? QDir::homePath() : pictures) + u"/Upscaled"_s;
+    // The session's signals drive every binding
+    connect(session, &Session::stateChanged, this, &AppController::stateChanged);
+    connect(session, &Session::settingsChanged, this, &AppController::settingsChanged);
+    connect(session, &Session::selectionChanged, this, &AppController::selectionChanged);
+    connect(session, &Session::diagnosticsChanged, this, &AppController::diagnosticsChanged);
 }
 
 QAbstractItemModel *AppController::queueModel() const
 {
-    return m_queue;
+    return m_session->queue();
 }
 
 int AppController::queueCount() const
 {
-    return m_queue->count();
+    return m_session->queue()->count();
 }
 
 bool AppController::busy() const
 {
-    return false;
+    return m_session->busy();
 }
 
 bool AppController::canEdit() const
 {
-    return true;
+    return m_session->canEdit();
 }
 
 bool AppController::canStart() const
 {
-    return false;
+    return m_session->canStart();
 }
 
 QString AppController::statusText() const
 {
-    return tr("Ready");
+    return m_session->status();
 }
 
 double AppController::progress() const
 {
-    return 0.0;
+    return m_session->progress();
 }
 
 bool AppController::indeterminate() const
 {
-    return false;
+    return m_session->indeterminate();
 }
 
 bool AppController::hasError() const
 {
-    return false;
+    return m_session->hasError();
 }
 
 bool AppController::cpuOnly() const
 {
-    return false;
+    return m_session->cpuOnly();
 }
 
 QString AppController::diagnostics() const
 {
-    return {};
+    return m_session->logs().join(u'\n');
 }
 
 int AppController::selectedIndex() const
 {
-    return -1;
+    return m_session->selected();
 }
 
 QString AppController::selectedName() const
 {
-    return {};
+    const QueueEntry *entry = m_session->selectedEntry();
+    return entry != nullptr ? QFileInfo(entry->path).fileName() : QString();
 }
 
 QUrl AppController::originalPreviewUrl() const
 {
-    return {};
+    const QueueEntry *entry = m_session->selectedEntry();
+    return entry != nullptr ? previewUrl(entry->path) : QUrl();
 }
 
 QUrl AppController::resultUrl() const
 {
-    return {};
+    const QueueEntry *entry = m_session->selectedEntry();
+    return entry != nullptr && !entry->output.isEmpty() ? QUrl::fromLocalFile(entry->output) : QUrl();
 }
 
 bool AppController::hasResult() const
 {
-    return false;
+    const QueueEntry *entry = m_session->selectedEntry();
+    return entry != nullptr && !entry->output.isEmpty();
 }
 
 double AppController::resultScale() const
 {
-    return defaultResultScale;
+    const QueueEntry *entry = m_session->selectedEntry();
+    return entry != nullptr && entry->outputScale ? *entry->outputScale : defaultResultScale;
 }
 
 double AppController::previewAspect() const
 {
-    return defaultAspect;
+    const QueueEntry *entry = m_session->selectedEntry();
+    return entry != nullptr ? imageAspect(entry->path) : defaultAspect;
 }
 
 QUrl AppController::outputUrl() const
 {
-    return QUrl::fromLocalFile(QFileInfo(m_outputDirectory).absoluteFilePath());
+    return QUrl::fromLocalFile(m_session->outputPath());
 }
 
 QString AppController::outputDirectory() const
 {
-    return m_outputDirectory;
+    return m_session->outputDirectory();
 }
 
 void AppController::setOutputDirectory(const QString &directory)
 {
-    if (directory != m_outputDirectory) {
-        m_outputDirectory = directory;
-        Q_EMIT settingsChanged();
-    }
+    m_session->setOutputDirectory(directory);
 }
 
 bool AppController::outputFolderOnly() const
@@ -152,106 +164,102 @@ bool AppController::outputFolderOnly() const
 
 double AppController::outputScale() const
 {
-    return m_outputScale;
+    return m_session->outputScale();
 }
 
 void AppController::setOutputScale(double scale)
 {
-    if (scale != m_outputScale) {
-        m_outputScale = scale;
-        Q_EMIT settingsChanged();
-    }
+    m_session->setOutputScale(scale);
 }
 
 int AppController::tileSize() const
 {
-    return m_tileSize;
+    return m_session->tileSize();
 }
 
 void AppController::setTileSize(int size)
 {
-    if (size != m_tileSize) {
-        m_tileSize = size;
-        Q_EMIT settingsChanged();
-    }
+    m_session->setTileSize(size);
 }
 
 int AppController::padding() const
 {
-    return m_padding;
+    return m_session->padding();
 }
 
 void AppController::setPadding(int padding)
 {
-    if (padding != m_padding) {
-        m_padding = padding;
-        Q_EMIT settingsChanged();
-    }
+    m_session->setPadding(padding);
 }
 
 QString AppController::transferFormat() const
 {
-    return u"application/vnd.portal.filetransfer"_s;
+    return Upskale::transferFormat;
 }
 
 void AppController::select(int row)
 {
-    Q_UNUSED(row)
-    notPorted("select");
+    m_session->select(row);
 }
 
 void AppController::addUrls(const QVariantList &urls)
 {
-    Q_UNUSED(urls)
-    notPorted("addUrls");
+    m_session->addPaths(localPaths(urls));
 }
 
 void AppController::addDrop(const QVariantList &urls, const QString &transfer)
 {
-    Q_UNUSED(urls)
-    Q_UNUSED(transfer)
-    notPorted("addDrop");
+    QStringList paths = localPaths(urls);
+    if (paths.isEmpty()) {
+        paths = retrieveFiles(transfer);
+    }
+    m_session->addPaths(paths);
 }
 
 void AppController::removeSelected()
 {
-    notPorted("removeSelected");
+    m_session->removeSelected();
 }
 
 void AppController::clearQueue()
 {
-    notPorted("clearQueue");
+    m_session->clearQueue();
 }
 
 void AppController::setOutputFolder(const QUrl &url)
 {
     if (url.isLocalFile()) {
-        setOutputDirectory(url.toLocalFile());
+        m_session->setOutputDirectory(url.toLocalFile());
     }
 }
 
 void AppController::prepare()
 {
-    notPorted("prepare");
+    m_session->prepare();
 }
 
 void AppController::startBatch()
 {
-    notPorted("startBatch");
+    m_session->startBatch();
 }
 
 void AppController::cancel()
 {
-    notPorted("cancel");
+    m_session->cancel();
 }
 
 void AppController::openOutput()
 {
-    notPorted("openOutput");
+    const QString path = m_session->outputPath();
+    if (!QFileInfo(path).isDir()) {
+        m_session->reportError(tr("The output folder has not been created yet."));
+    } else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
+        m_session->reportError(tr("Could not open the output folder."));
+    }
 }
 
 void AppController::shutdown()
 {
-    notPorted("shutdown");
+    m_session->shutdown();
 }
 }
