@@ -1,7 +1,7 @@
 # Guards against Qt's private API, whose symbols only exist in the exact Qt patch
 # release a binary was built against. On Linux the app runs on the KDE runtime's Qt,
-# so a private symbol breaks the installed app on every runtime patch update.
-# Windows and macOS ship their own Qt, so only Linux binaries are checked.
+# so a private symbol breaks the installed app on every runtime patch update;
+# Windows and macOS ship their own Qt, so only Linux binaries are checked
 
 # QML compiled ahead of time to C++ calls a few of Qt's private functions, so on Linux
 # a QML module is compiled to bytecode only and its code stays on the public ABI

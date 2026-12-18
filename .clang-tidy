@@ -1,6 +1,6 @@
 ---
 # Broad bug, performance and modernization checks, minus the ones that fight Qt's
-# parent ownership, its macros and the KDE style
+# parent ownership, its macros, the KDE style and pixel loops over raw scanlines
 Checks: >
   -*,
   bugprone-*,
@@ -10,6 +10,8 @@ Checks: >
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-owning-memory,
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -cppcoreguidelines-pro-type-static-cast-downcast,
   -cppcoreguidelines-non-private-member-variables-in-classes,
   misc-*,

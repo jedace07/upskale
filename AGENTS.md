@@ -19,7 +19,7 @@ The app in `src/upskale` and the packaging scripts in `scripts`.
 
 ## C++
 
-The port in `src/app`, `src/common` and `src/views`, built with CMake. Until it replaces the Python app, it reads the QML and icons in place from `src/upskale/ui`.
+The port in `src/app`, `src/common`, `src/views` and `src/worker`, built with CMake. Until it replaces the Python app, it reads the QML and icons in place from `src/upskale/ui`. The first configure downloads ncnn and the model. To run the C++ worker from the Python app, point `UPSKALE_WORKER` at it.
 
 - Target C++23 and Qt 6.11.
 - Use only Qt's public API. Never include `private/` headers or link `Qt6::*Private` targets: on Linux the app runs on the KDE runtime's Qt, and private symbols break it on every runtime patch update. The Linux build fails if a binary imports a `Qt_6_PRIVATE_API` symbol, and QML modules go through `upskale_public_qml()` so their compiled QML stays on the public ABI.
@@ -31,5 +31,5 @@ The port in `src/app`, `src/common` and `src/views`, built with CMake. Until it 
 - Keep the `AppController` property, signal and method names the QML uses.
 - Build and run inside the KDE SDK, for example:
   ```sh
-  flatpak run --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c "cmake -S . -B build/cpp -G Ninja && cmake --build build/cpp"
+  flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c "cmake -S . -B build/cpp -G Ninja && cmake --build build/cpp"
   ```
