@@ -33,7 +33,7 @@ class Shell(StrEnum):
 
 
 _SHELL_FILES = {
-    Shell.KIRIGAMI: 'Kirigami.qml',
+    Shell.KIRIGAMI: 'KirigamiShell.qml',
     Shell.FUSION: 'Fusion.qml',
     Shell.WINDOWS: 'Windows.qml',
     Shell.MACOS: 'MacOS.qml',
