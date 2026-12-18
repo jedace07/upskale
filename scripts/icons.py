@@ -6,10 +6,11 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from PIL import Image
-from project import COMPONENT, PROJECT
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
+
+from project import COMPONENT, PROJECT
 
 if TYPE_CHECKING:
     from pathlib import Path

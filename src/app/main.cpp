@@ -1,11 +1,8 @@
+#include "app_controller.hpp"
 #include "common/macos_sandbox.hpp"
-#include "common/paths.hpp"
-#include "controller.hpp"
 #include "dialogs.hpp"
 #include "icons.hpp"
-#include "image_queue.hpp"
 #include "preview.hpp"
-#include "session.hpp"
 #include "shell.hpp"
 #include "version.hpp"
 #include "worker_host.hpp"
@@ -43,8 +40,9 @@ constexpr int allocationLimitMiB = 1024;
 constexpr auto bundleCheckTimeout = 30s;
 
 // Start the signed worker and check its bundled model without probing a GPU
-int checkPackagedWorker(Upskale::WorkerHost &worker)
+int checkPackagedWorker()
 {
+    Upskale::WorkerHost worker;
     if (const auto denied = Upskale::checkSandboxWriteDenied(); !denied) {
         qCCritical(lcApp).noquote() << denied.error();
         return 1;
@@ -61,8 +59,14 @@ int checkPackagedWorker(Upskale::WorkerHost &worker)
     QObject::connect(&worker, &Upskale::WorkerHost::diagnostic, &worker, [](const QString &text) {
         qCCritical(lcApp).noquote() << text;
     });
-    QObject::connect(&worker, &Upskale::WorkerHost::finished, &worker, [&ready](int code, bool cancelled, bool) {
-        QCoreApplication::exit(ready && !cancelled && code == 0 ? 0 : 1);
+    QObject::connect(&worker, &Upskale::WorkerHost::finished, &worker, [&ready](const Upskale::WorkerExit &exit) {
+        if (const auto *failed = std::get_if<Upskale::WorkerExits::FailedToStart>(&exit)) {
+            qCCritical(lcApp).noquote() << failed->error;
+        } else if (std::holds_alternative<Upskale::WorkerExits::Crashed>(exit)) {
+            qCCritical(lcApp) << "The worker crashed";
+        }
+        const auto *exited = std::get_if<Upskale::WorkerExits::Exited>(&exit);
+        QCoreApplication::exit(ready && exited != nullptr && exited->code == 0 ? 0 : 1);
     });
 
     QTimer::singleShot(0, &worker, [&worker] {
@@ -79,7 +83,7 @@ int checkPackagedWorker(Upskale::WorkerHost &worker)
 
 int main(int argc, char *argv[])
 {
-    // Like the Python build, the sandboxed app runs QML without the JIT
+    // The sandboxed app runs QML without the JIT
     if (Upskale::usesMacosSandbox()) {
         qputenv("QV4_FORCE_INTERPRETER", "1");
     }
@@ -105,8 +109,7 @@ int main(int argc, char *argv[])
     QImageReader::setAllocationLimit(allocationLimitMiB);
 
     // Declared before the engine, so QML never outlives its view model
-    Upskale::Session session;
-    Upskale::AppController controller(&session);
+    Upskale::AppController controller;
     QQmlEngine::setObjectOwnership(&controller, QQmlEngine::CppOwnership);
 
     QQmlApplicationEngine engine;
@@ -116,7 +119,7 @@ int main(int argc, char *argv[])
 
     // No root object means the QML failed to load, and the errors are already logged
     if (engine.rootObjects().isEmpty()) {
-        session.shutdown();
+        controller.shutdown();
         return 1;
     }
 
@@ -128,13 +131,11 @@ int main(int argc, char *argv[])
                 window->close();
             }
         }
-        return Upskale::usesMacosSandbox() ? checkPackagedWorker(*session.worker()) : 0;
+        return Upskale::usesMacosSandbox() ? checkPackagedWorker() : 0;
     }
 
     // Start setup once the event loop runs, so the window appears first
-    QTimer::singleShot(0, &session, [&session] {
-        session.prepare();
-    });
-    QObject::connect(app.get(), &QCoreApplication::aboutToQuit, &session, &Upskale::Session::shutdown);
+    QTimer::singleShot(0, &controller, &Upskale::AppController::prepare);
+    QObject::connect(app.get(), &QCoreApplication::aboutToQuit, &controller, &Upskale::AppController::shutdown);
     return QGuiApplication::exec();
 }

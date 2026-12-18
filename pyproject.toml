@@ -1,26 +1,9 @@
-[build-system]
-requires = ["uv_build>=0.13.12,<0.14.0"]
-build-backend = "uv_build"
-
+# The environment for the packaging scripts in scripts/. The app itself is built with
+# CMake, and CMakeLists.txt holds its version
 [project]
 name = "upskale"
-version = "0.1.0"
-description = "Upskale: a Qt Quick image upscaler powered by ncnn with Vulkan acceleration"
-readme = "README.md"
-license = "MPL-2.0"
-license-files = ["LICENSE"]
-authors = [
-    { name = "jedace07", email = "jedacev07@gmail.com" }
-]
+version = "0"
 requires-python = ">=3.13,<3.15"
-dependencies = [
-    "ncnn>=1.0.20261020,<2",
-    "numpy>=2.5.5,<3",
-    "Pillow>=13.0.0,<14",
-    "platformdirs>=4.14.9,<5",
-    "pydantic>=2.14.4,<3",
-    "PySide6>=6.11.3,<7",
-]
 
 [dependency-groups]
 dev = [
@@ -33,20 +16,24 @@ packaging = [
     "PySide6-Essentials>=6.11.3,<7",
 ]
 
-[project.scripts]
-upskale = "upskale.__main__:main"
-
-[tool.pyside6-project]
-# The entry point, the module declaring QML types and one shell, for QML tooling metadata
-files = ["src/upskale/__main__.py", "src/upskale/ui/controller.py", "src/upskale/ui/qml/shells/Fusion.qml"]
+[tool.uv]
+# Nothing here is installed; uv only manages the scripts' environment, which needs the
+# packaging tools too for type checking
+package = false
+default-groups = ["dev", "packaging"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
-include = ["src", "scripts"]
+include = ["scripts"]
+# The scripts import each other as top-level modules, which must not resolve to the
+# folders under src/ that share their names
+executionEnvironments = [{ root = "scripts" }]
 exclude = ["**/node_modules", "**/__pycache__", "**/.*", ".venv", "build", "dist", ".agents"]
 
 [tool.ruff]
+# The scripts import each other as top-level modules, so they are first-party
+src = ["scripts"]
 line-length = 100
 target-version = "py313"
 extend-exclude = [".agents", "typings"]
@@ -75,9 +62,6 @@ ignore = [
     # Imports and package structure
     "implicit-namespace-package",  # Package lookup can make this annoying
     "useless-import-alias",  # Pyright requires some `as` imports
-    # "typing-only-first-party-import",  # False positives with Pydantic
-    # "typing-only-third-party-import",  # False positives with Pydantic
-    # "typing-only-standard-library-import",  # False positives with Pydantic
 
     # Function and class design
     "no-self-use",  # Can easily break code
@@ -134,18 +118,8 @@ unfixable = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# The entry point defers the GUI and worker imports so each process loads only its own side
-'src/upskale/__main__.py' = ['import-outside-top-level']
-# Only Linux builds ship QtDBus, so the file transfer portal loads it on demand
-'src/upskale/ui/file_transfer.py' = ['import-outside-top-level']
-# Only KDE's style needs QtWidgets, so the Windows and macOS packages never load it
-'src/upskale/ui/shell.py' = ['import-outside-top-level']
 # Build and check scripts deliberately run developer tools found on PATH
 'scripts/*.py' = ['start-process-with-partial-path']
-
-[tool.ruff.lint.flake8-type-checking]
-# Pydantic resolves field annotations at runtime
-runtime-evaluated-base-classes = ['pydantic.BaseModel']
 
 [tool.ruff.format]
 quote-style = "single"

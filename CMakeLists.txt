@@ -45,9 +45,6 @@ include(PublicQtAbi)
 include(Ncnn)
 include(Model)
 
-# The QML and icons stay in the Python package until the port replaces it
-set(UPSKALE_PYTHON_UI ${CMAKE_CURRENT_SOURCE_DIR}/src/upskale/ui)
-
 add_subdirectory(src/common)
 add_subdirectory(src/views)
 add_subdirectory(src/worker)

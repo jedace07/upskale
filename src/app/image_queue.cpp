@@ -1,8 +1,10 @@
 #include "image_queue.hpp"
 
-#include <QByteArray>
+#include "preview.hpp"
+
 #include <QFileInfo>
 #include <QSet>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -27,22 +29,6 @@ QString entryStateName(EntryState state)
         return u"Not completed"_s;
     }
     Q_UNREACHABLE_RETURN(QString());
-}
-
-QUrl previewUrl(const QString &path)
-{
-    if (path.isEmpty()) {
-        return {};
-    }
-
-    // Base64 keeps slashes, spaces and non-ASCII names intact inside the URL
-    const QByteArray token = path.toUtf8().toBase64(QByteArray::Base64UrlEncoding);
-    return QUrl(u"image://"_s + previewProvider + u'/' + QString::fromLatin1(token));
-}
-
-QString previewPath(QStringView token)
-{
-    return QString::fromUtf8(QByteArray::fromBase64(token.toLatin1(), QByteArray::Base64UrlEncoding));
 }
 
 int ImageQueue::count() const
@@ -74,7 +60,7 @@ QVariant ImageQueue::data(const QModelIndex &index, int role) const
     case SourceUrlRole:
         return QUrl::fromLocalFile(entry.path);
     case OutputUrlRole:
-        return entry.output.isEmpty() ? QUrl() : QUrl::fromLocalFile(entry.output);
+        return entry.result ? QUrl::fromLocalFile(entry.result->path) : QUrl();
     case StateRole:
         return entryStateName(entry.state);
     case ErrorTextRole:
@@ -119,7 +105,7 @@ void ImageQueue::append(const QStringList &paths)
     const int first = count();
     beginInsertRows({}, first, first + static_cast<int>(additions.size()) - 1);
     for (const QString &path : std::as_const(additions)) {
-        m_entries.push_back(QueueEntry{.path = path, .state = EntryState::Ready, .output = {}, .outputScale = std::nullopt, .error = {}});
+        m_entries.push_back(QueueEntry{.path = path, .state = EntryState::Ready, .result = std::nullopt, .error = {}});
     }
     endInsertRows();
     Q_EMIT changed();
@@ -141,12 +127,36 @@ void ImageQueue::clear()
     Q_EMIT changed();
 }
 
-void ImageQueue::updateEntry(int row, EntryState state, const QString &output, std::optional<double> outputScale, const QString &error)
+void ImageQueue::setQueued(int row)
+{
+    update(row, EntryState::Queued, std::nullopt, {});
+}
+
+void ImageQueue::setProcessing(int row)
+{
+    update(row, EntryState::Processing, std::nullopt, {});
+}
+
+void ImageQueue::setDone(int row, const QueueEntry::Result &result)
+{
+    update(row, EntryState::Done, result, {});
+}
+
+void ImageQueue::setFailed(int row, const QString &error)
+{
+    update(row, EntryState::Failed, std::nullopt, error);
+}
+
+void ImageQueue::setStopped(int row, bool cancelled)
+{
+    update(row, cancelled ? EntryState::Cancelled : EntryState::NotCompleted, std::nullopt, {});
+}
+
+void ImageQueue::update(int row, EntryState state, std::optional<QueueEntry::Result> result, const QString &error)
 {
     QueueEntry &entry = m_entries.at(static_cast<std::size_t>(row));
     entry.state = state;
-    entry.output = output;
-    entry.outputScale = outputScale;
+    entry.result = std::move(result);
     entry.error = error;
 
     const QModelIndex changedIndex = index(row);

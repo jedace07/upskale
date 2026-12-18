@@ -1,18 +1,13 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QLatin1StringView>
 #include <QString>
-#include <QUrl>
 
 #include <optional>
 #include <vector>
 
 namespace Upskale
 {
-// Registered by the UI as the image provider that decodes previewUrl() tokens
-inline constexpr QLatin1StringView previewProvider{"preview"};
-
 // Processing state of one image
 enum class EntryState {
     Ready,
@@ -29,19 +24,19 @@ enum class EntryState {
 
 // Source, output and processing state for one image
 struct QueueEntry {
+    // Where a finished image was saved, and the scale it was saved at
+    struct Result {
+        QString path;
+        double scale = 0.0;
+    };
+
     QString path;
     EntryState state = EntryState::Ready;
-    // Empty until the image is saved
-    QString output;
-    std::optional<double> outputScale;
+    // Set only once the image is saved
+    std::optional<Result> result;
+    // Set only when the image failed
     QString error;
 };
-
-// Encode a local path as an unambiguous image provider URL
-[[nodiscard]] QUrl previewUrl(const QString &path);
-
-// Decode a token produced by previewUrl()
-[[nodiscard]] QString previewPath(QStringView token);
 
 // The image queue, exposed to Qt Quick as a list model with stable, explicit roles
 class ImageQueue : public QAbstractListModel
@@ -77,13 +72,22 @@ public:
     void remove(int row);
     void clear();
 
-    // Publish a processing change for exactly one delegate
-    void updateEntry(int row, EntryState state, const QString &output = {}, std::optional<double> outputScale = std::nullopt, const QString &error = {});
+    // Processing changes, each published for exactly one delegate; every state but
+    // Done drops an earlier result, and every state but Failed an earlier error
+    void setQueued(int row);
+    void setProcessing(int row);
+    void setDone(int row, const QueueEntry::Result &result);
+    void setFailed(int row, const QString &error);
+
+    // Mark an image a batch stopped before finishing, because it was cancelled or not
+    void setStopped(int row, bool cancelled);
 
 Q_SIGNALS:
     void changed();
 
 private:
+    void update(int row, EntryState state, std::optional<QueueEntry::Result> result, const QString &error);
+
     std::vector<QueueEntry> m_entries;
 };
 }

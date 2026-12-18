@@ -3,16 +3,18 @@
 // it out of the app's process keeps the interface responsive and cancelling immediate
 
 #include "common/macos_sandbox.hpp"
-#include "common/paths.hpp"
 #include "common/protocol.hpp"
+#include "common/translate.hpp"
 #include "engine.hpp"
+#include "enhancer.hpp"
 #include "imaging.hpp"
-#include "model_info.hpp"
 #include "models.hpp"
+#include "output.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QImageReader>
 #include <QLoggingCategory>
 
 #ifdef Q_OS_WIN
@@ -22,7 +24,6 @@
 
 #include <cstdio>
 #include <exception>
-#include <memory>
 #include <optional>
 
 using namespace Qt::StringLiterals;
@@ -32,10 +33,9 @@ namespace
 {
 Q_LOGGING_CATEGORY(lcWorker, "upskale.worker")
 
-QString text(const char *source)
-{
-    return QCoreApplication::translate("Upskale", source);
-}
+// Qt refuses to decode images needing more memory than this, in MiB; the pixel limit
+// that loadImage() checks is the real one, this only has to stay out of its way
+constexpr int allocationLimitMiB = 1024;
 
 // Write one event, starting a fresh line in case native code left one unfinished
 void send(const WorkerEvent &event)
@@ -54,7 +54,7 @@ int fail(const QString &message)
 }
 
 // Check the bundled model and tell the app it is ready
-std::expected<ModelPaths, QString> prepareModel()
+std::expected<Model, QString> prepareModel()
 {
     auto model = bundledModel();
     if (model) {
@@ -70,89 +70,55 @@ void probeRuntime(bool allowGpu)
     send(Events::RuntimeReady{.backend = backend.name, .gpu = backend.gpu, .runtimePath = runtimeDescription()});
 }
 
-// Tell the app which backend the batch now runs on
-void announce(const NcnnRunner &runner)
+// Load, resize and publish one image, returning where it was saved. Only enlarging
+// needs the enhancer, which the batch opens for it
+std::expected<QString, QString> processImage(const QString &path, const UpscaleRequest &request, std::optional<Enhancer> &enhancer, int index)
 {
-    send(Events::EngineReady{.backend = runner.backend().name, .gpu = runner.backend().gpu});
-}
-
-// Resize one image, moving the batch to the CPU if the GPU fails
-std::expected<QImage, QString> upscaleWithFallback(const SourceImage &image,
-                                                   std::unique_ptr<NcnnRunner> &runner,
-                                                   const std::optional<ModelPaths> &model,
-                                                   const UpscaleRequest &request,
-                                                   int index)
-{
-    const auto resize = [&](TileRunner *tileRunner) {
-        return upscaleImage(image, tileRunner, ModelInfo::scale, request.outputScale, request.tileSize, request.padding, [index](int done, int total) {
-            send(Events::Progress{.index = index, .done = done, .total = total});
-        });
+    const auto progress = [index](int done, int total) {
+        send(Events::Progress{.index = index, .done = done, .total = total});
     };
 
-    auto result = resize(runner.get());
-    if (result) {
-        return std::move(*result);
-    }
-    if (!result.error().inference || !runner || !model || !runner->backend().gpu) {
-        return std::unexpected(result.error().message);
-    }
-
-    // A GPU that fails mid-batch stays out of it, so this image and the rest use the CPU
-    qCWarning(lcWorker).noquote() << runner->backend().name << "failed, finishing the batch on the CPU:" << result.error().message;
-    runner.reset();
-    auto cpu = NcnnRunner::create(*model, ModelInfo::scale, cpuBackend(), false);
-    if (!cpu) {
-        return std::unexpected(cpu.error());
-    }
-    runner = std::move(*cpu);
-    announce(*runner);
-
-    result = resize(runner.get());
-    if (!result) {
-        return std::unexpected(result.error().message);
-    }
-    return std::move(*result);
-}
-
-// Load, resize and publish one image, returning where it was saved
-std::expected<QString, QString>
-processImage(const QString &path, std::unique_ptr<NcnnRunner> &runner, const std::optional<ModelPaths> &model, const UpscaleRequest &request, int index)
-{
     const auto image = loadImage(path);
     if (!image) {
         return std::unexpected(image.error());
     }
-    const auto result = upscaleWithFallback(*image, runner, model, request, index);
-    if (!result) {
-        return std::unexpected(result.error());
+
+    QImage rgb = image->rgb;
+    if (enhancer) {
+        auto enhanced = enhancer->enhance(image->rgb, progress);
+        if (!enhanced) {
+            return std::unexpected(enhanced.error());
+        }
+        rgb = std::move(*enhanced);
+    } else {
+        progress(1, 1);
     }
-    return saveOutput(*result, path, request.outputDir, request.outputScale, request.stagingPath());
+    return saveOutput(compose(*image, rgb, request.outputScale), path, request.outputDir, request.outputScale, request.stagingPath());
 }
 
 // Process a batch in order and report every image's outcome honestly
 int runBatch(const UpscaleRequest &request)
 {
     if (!QDir().mkpath(request.outputDir)) {
-        return fail(text("Could not create the output folder %1.").arg(request.outputDir));
+        return fail(translate("Could not create the output folder %1.").arg(request.outputDir));
     }
 
     // Shrinking and plain resizing never need the model, so only load it to enlarge
-    std::optional<ModelPaths> model;
-    std::unique_ptr<NcnnRunner> runner;
+    std::optional<Enhancer> enhancer;
     if (request.outputScale > 1) {
-        const auto paths = prepareModel();
-        if (!paths) {
-            return fail(paths.error());
+        const auto model = prepareModel();
+        if (!model) {
+            return fail(model.error());
         }
-        model = *paths;
 
-        send(Events::Status{.message = text("Preparing enhancement…")});
-        auto opened = openRunner(*model, ModelInfo::scale, request.allowGpu);
+        send(Events::Status{.message = translate("Preparing enhancement…")});
+        auto opened = Enhancer::open(*model, request.allowGpu, Tiling{.size = request.tileSize, .padding = request.padding}, [](const Backend &backend) {
+            send(Events::EngineReady{.backend = backend.name, .gpu = backend.gpu});
+        });
         if (!opened) {
             return fail(opened.error());
         }
-        runner = std::move(*opened);
-        announce(*runner);
+        enhancer = std::move(*opened);
     }
 
     int failed = 0;
@@ -163,7 +129,7 @@ int runBatch(const UpscaleRequest &request)
         // One bad image must not stop the batch, so it is reported and skipped
         std::expected<QString, QString> saved;
         try {
-            saved = processImage(path, runner, model, request, index);
+            saved = processImage(path, request, enhancer, index);
         } catch (const std::exception &error) {
             saved = std::unexpected(QString::fromLocal8Bit(error.what()));
         }
@@ -222,17 +188,15 @@ int run(const QStringList &arguments)
         if (!request) {
             return fail(request.error());
         }
-        if (usesMacosSandbox()) {
-            const auto access = resolveBookmarks(request->sandboxBookmarks);
-            if (!access) {
-                return fail(access.error());
-            }
-            return runBatch(*request);
+        // A sandboxed worker can only reach the files while it holds the access
+        const auto access = resolveBookmarks(request->sandboxBookmarks);
+        if (!access) {
+            return fail(access.error());
         }
         return runBatch(*request);
     }
 
-    return fail(text("Expected --prepare, --prepare-cpu, --check-bundle, or --job with the request JSON on stdin."));
+    return fail(translate("Expected --prepare, --prepare-cpu, --check-bundle, or --job with the request JSON on stdin."));
 }
 }
 
@@ -247,6 +211,7 @@ int main(int argc, char *argv[])
 #endif
 
     const QCoreApplication app(argc, argv);
+    QImageReader::setAllocationLimit(allocationLimitMiB);
 
     // This is the process boundary, so the app must hear of every failure
     try {

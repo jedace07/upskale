@@ -1,5 +1,7 @@
 #include "engine.hpp"
 
+#include "common/translate.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -21,6 +23,7 @@
 #include <cstdio>
 #include <exception>
 #include <optional>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -61,11 +64,6 @@ QString bundledDriver(QLatin1StringView library)
     return QDir(QCoreApplication::applicationDirPath()).filePath(u"../Frameworks/"_s + library);
 }
 #endif
-
-QString text(const char *source)
-{
-    return QCoreApplication::translate("Upskale", source);
-}
 
 struct FileCloser {
     void operator()(std::FILE *file) const
@@ -166,34 +164,35 @@ Backend vulkanBackend(const GpuDevice &device)
     return Backend{.name = name, .gpu = true, .deviceIndex = device.index};
 }
 
-// Create a Vulkan instance when a hardware GPU is available. A Vulkan instance stays
-// open exactly when the returned backend is a GPU
-Backend initGpuBackend()
+// A hardware GPU and the Vulkan instance it was found through
+struct Gpu {
+    GpuInstance instance;
+    Backend backend;
+};
+
+// Create a Vulkan instance and pick a hardware GPU on it, if there is one
+std::optional<Gpu> openGpu()
 {
     if (const auto driver = kosmicKrispDriver()) {
         qCInfo(lcEngine) << "Trying the KosmicKrisp Vulkan driver:" << *driver;
-        if (ncnn::create_gpu_instance(QFile::encodeName(*driver).constData()) == 0) {
+        if (auto instance = GpuInstance::create(driver)) {
             if (const auto device = pickGpuDevice()) {
-                return vulkanBackend(*device);
+                return Gpu{.instance = std::move(*instance), .backend = vulkanBackend(*device)};
             }
-            ncnn::destroy_gpu_instance();
         }
         qCInfo(lcEngine) << "KosmicKrisp is unavailable, falling back to the default Vulkan driver";
     }
 
     // ncnn loads the system's Vulkan loader unless it is given a driver
-    const auto driver = moltenVkDriver();
-    const QByteArray driverPath = driver ? QFile::encodeName(*driver) : QByteArray();
-    if (ncnn::create_gpu_instance(driver ? driverPath.constData() : nullptr) != 0) {
-        return cpuBackend();
+    auto instance = GpuInstance::create(moltenVkDriver());
+    if (!instance) {
+        return std::nullopt;
     }
-
     const auto device = pickGpuDevice();
     if (!device) {
-        ncnn::destroy_gpu_instance();
-        return cpuBackend();
+        return std::nullopt;
     }
-    return vulkanBackend(*device);
+    return Gpu{.instance = std::move(*instance), .backend = vulkanBackend(*device)};
 }
 }
 
@@ -208,12 +207,9 @@ Backend selectBackend(bool allowGpu)
         return cpuBackend();
     }
 
-    // Release the probe's instance right away so nothing holds a GPU handle
-    const Backend backend = initGpuBackend();
-    if (backend.gpu) {
-        ncnn::destroy_gpu_instance();
-    }
-    return backend;
+    // The probe's instance is released right away, so nothing holds a GPU handle
+    const auto gpu = openGpu();
+    return gpu ? gpu->backend : cpuBackend();
 }
 
 QString runtimeDescription()
@@ -221,26 +217,43 @@ QString runtimeDescription()
     return u"ncnn %1, linked into %2"_s.arg(QLatin1StringView(NCNN_VERSION_STRING), QCoreApplication::applicationFilePath());
 }
 
-NcnnRunner::NcnnRunner(int scale, Backend backend, bool ownsGpuInstance)
-    : m_net(std::make_unique<ncnn::Net>())
-    , m_backend(std::move(backend))
-    , m_scale(scale)
-    , m_ownsGpuInstance(ownsGpuInstance)
+std::optional<GpuInstance> GpuInstance::create(const std::optional<QString> &driver)
+{
+    const QByteArray path = driver ? QFile::encodeName(*driver) : QByteArray();
+    if (ncnn::create_gpu_instance(driver ? path.constData() : nullptr) != 0) {
+        return std::nullopt;
+    }
+    return GpuInstance();
+}
+
+GpuInstance::GpuInstance(GpuInstance &&other) noexcept
+    : m_owned(std::exchange(other.m_owned, false))
 {
 }
 
-NcnnRunner::~NcnnRunner()
+GpuInstance::~GpuInstance()
 {
-    m_net.reset();
-    if (m_ownsGpuInstance) {
+    if (m_owned) {
         ncnn::destroy_gpu_instance();
     }
 }
 
-std::expected<std::unique_ptr<NcnnRunner>, QString> NcnnRunner::create(const ModelPaths &model, int scale, const Backend &backend, bool ownsGpuInstance)
+NcnnRunner::NcnnRunner(int scale, Backend backend, std::optional<GpuInstance> instance)
+    : m_instance(std::move(instance))
+    , m_net(std::make_unique<ncnn::Net>())
+    , m_backend(std::move(backend))
+    , m_scale(scale)
 {
+}
+
+NcnnRunner::~NcnnRunner() = default;
+
+std::expected<std::unique_ptr<NcnnRunner>, QString> NcnnRunner::create(const Model &model, const Backend &backend, std::optional<GpuInstance> instance)
+{
+    Q_ASSERT(backend.gpu == instance.has_value());
+
     // The runner owns the instance from here on, so every failure below releases it
-    std::unique_ptr<NcnnRunner> runner(new NcnnRunner(scale, backend, ownsGpuInstance));
+    std::unique_ptr<NcnnRunner> runner(new NcnnRunner(model.scale, backend, std::move(instance)));
     ncnn::Net &net = *runner->m_net;
     net.opt.use_vulkan_compute = backend.gpu;
     net.opt.num_threads = std::max(1, QThread::idealThreadCount());
@@ -250,15 +263,15 @@ std::expected<std::unique_ptr<NcnnRunner>, QString> NcnnRunner::create(const Mod
 
     const File param = openFile(model.param);
     if (!param || net.load_param(param.get()) != 0) {
-        return std::unexpected(text("%1 could not load the model graph.").arg(backend.name));
+        return std::unexpected(translate("%1 could not load the model graph.").arg(backend.name));
     }
     const File weights = openFile(model.weights);
     if (!weights || net.load_model(weights.get()) != 0) {
-        return std::unexpected(text("%1 could not load the model weights.").arg(backend.name));
+        return std::unexpected(translate("%1 could not load the model weights.").arg(backend.name));
     }
 
     if (net.input_names().size() != 1 || net.output_names().size() != 1) {
-        return std::unexpected(text("The model must have exactly one image input and output."));
+        return std::unexpected(translate("The model must have exactly one image input and output."));
     }
     runner->m_input = net.input_names().front();
     runner->m_output = net.output_names().front();
@@ -270,14 +283,33 @@ const Backend &NcnnRunner::backend() const
     return m_backend;
 }
 
+bool NcnnRunner::failed() const
+{
+    return m_failed;
+}
+
+int NcnnRunner::scale() const
+{
+    return m_scale;
+}
+
 std::expected<FloatImage, QString> NcnnRunner::infer(const FloatImage &tile)
+{
+    auto result = run(tile);
+    if (!result) {
+        m_failed = true;
+    }
+    return result;
+}
+
+std::expected<FloatImage, QString> NcnnRunner::run(const FloatImage &tile)
 {
     try {
         // Move channels first into a float32 CHW blob, keeping values in [0, 1]
         const std::size_t area = static_cast<std::size_t>(tile.width) * tile.height;
         ncnn::Mat input(tile.width, tile.height, 3);
         if (input.empty()) {
-            return std::unexpected(text("Not enough memory for the input tile."));
+            return std::unexpected(translate("Not enough memory for the input tile."));
         }
         for (int channel = 0; channel < 3; ++channel) {
             float *plane = input.channel(channel);
@@ -290,10 +322,10 @@ std::expected<FloatImage, QString> NcnnRunner::infer(const FloatImage &tile)
         {
             ncnn::Extractor extractor = m_net->create_extractor();
             if (extractor.input(m_input.c_str(), input) != 0) {
-                return std::unexpected(text("%1 rejected the input tile.").arg(m_backend.name));
+                return std::unexpected(translate("%1 rejected the input tile.").arg(m_backend.name));
             }
             if (extractor.extract(m_output.c_str(), output) != 0) {
-                return std::unexpected(text("%1 failed to extract the output tile.").arg(m_backend.name));
+                return std::unexpected(translate("%1 failed to extract the output tile.").arg(m_backend.name));
             }
         }
 
@@ -301,7 +333,8 @@ std::expected<FloatImage, QString> NcnnRunner::infer(const FloatImage &tile)
         const int width = tile.width * m_scale;
         const int height = tile.height * m_scale;
         if (output.dims != 3 || output.c != 3 || output.h != height || output.w != width) {
-            return std::unexpected(text("Model returned (%1, %2, %3); expected (3, %4, %5).").arg(output.c).arg(output.h).arg(output.w).arg(height).arg(width));
+            return std::unexpected(
+                translate("Model returned (%1, %2, %3); expected (3, %4, %5).").arg(output.c).arg(output.h).arg(output.w).arg(height).arg(width));
         }
 
         FloatImage result{.width = width, .height = height, .pixels = {}};
@@ -311,29 +344,28 @@ std::expected<FloatImage, QString> NcnnRunner::infer(const FloatImage &tile)
             const float *plane = output.channel(channel);
             for (std::size_t i = 0; i < outputArea; ++i) {
                 if (!std::isfinite(plane[i])) {
-                    return std::unexpected(text("Model returned non-finite pixels on %1.").arg(m_backend.name));
+                    return std::unexpected(translate("Model returned non-finite pixels on %1.").arg(m_backend.name));
                 }
                 result.pixels[(i * 3) + channel] = std::clamp(plane[i], 0.0F, 1.0F);
             }
         }
         return result;
     } catch (const std::exception &error) {
-        return std::unexpected(text("%1 could not run the model: %2").arg(m_backend.name, QString::fromLocal8Bit(error.what())));
+        return std::unexpected(translate("%1 could not run the model: %2").arg(m_backend.name, QString::fromLocal8Bit(error.what())));
     }
 }
 
-std::expected<std::unique_ptr<NcnnRunner>, QString> openRunner(const ModelPaths &model, int scale, bool allowGpu)
+std::expected<std::unique_ptr<NcnnRunner>, QString> openRunner(const Model &model, bool allowGpu)
 {
     if (allowGpu) {
-        const Backend backend = initGpuBackend();
-        if (backend.gpu) {
-            auto runner = NcnnRunner::create(model, scale, backend, true);
+        if (auto gpu = openGpu()) {
+            auto runner = NcnnRunner::create(model, gpu->backend, std::move(gpu->instance));
             if (runner) {
                 return runner;
             }
-            qCWarning(lcEngine) << backend.name << "could not load the model, using the CPU:" << runner.error();
+            qCWarning(lcEngine) << gpu->backend.name << "could not load the model, using the CPU:" << runner.error();
         }
     }
-    return NcnnRunner::create(model, scale, cpuBackend(), false);
+    return NcnnRunner::create(model, cpuBackend(), std::nullopt);
 }
 }

@@ -3,18 +3,12 @@
 #include <QCoreApplication>
 #include <QDir>
 
-#include <chrono>
-
 using namespace Qt::StringLiterals;
-using namespace std::chrono_literals;
 
 namespace Upskale
 {
 namespace
 {
-// Generous enough for a cold driver, short enough to surface a hung GPU probe
-constexpr auto probeTimeout = 30s;
-
 // How long closing the window waits for a killed worker to exit
 constexpr int shutdownWaitMs = 3000;
 
@@ -51,13 +45,6 @@ QString workerExecutable()
 WorkerHost::WorkerHost(QObject *parent)
     : QObject(parent)
 {
-    m_probeTimeout.setSingleShot(true);
-    connect(&m_probeTimeout, &QTimer::timeout, this, &WorkerHost::timeout);
-}
-
-std::optional<WorkerMode> WorkerHost::mode() const
-{
-    return m_mode;
 }
 
 bool WorkerHost::running() const
@@ -73,11 +60,8 @@ void WorkerHost::start(WorkerMode mode, const std::optional<UpscaleRequest> &req
         return;
     }
 
-    m_mode = mode;
     m_buffer.clear();
-    m_cancelled = false;
-    m_timedOut = false;
-    m_crashed = false;
+    m_stopReason.reset();
 
     auto *process = new QProcess(this);
     m_process = process;
@@ -95,10 +79,10 @@ void WorkerHost::start(WorkerMode mode, const std::optional<UpscaleRequest> &req
     process->closeWriteChannel();
 }
 
-void WorkerHost::cancel()
+void WorkerHost::stop(StopReason reason)
 {
     if (m_process) {
-        m_cancelled = true;
+        m_stopReason = reason;
         m_process->kill();
     }
 }
@@ -107,7 +91,7 @@ void WorkerHost::shutdown()
 {
     const QPointer<QProcess> process = m_process;
     if (process) {
-        cancel();
+        stop(StopReason::Cancelled);
         process->waitForFinished(shutdownWaitMs);
     }
 }
@@ -139,12 +123,7 @@ void WorkerHost::readStdout()
             continue;
         }
 
-        // A setup run only starts its GPU probe once the model is in place
-        const WorkerEvent &event = **decoded;
-        if ((m_mode == WorkerMode::Prepare || m_mode == WorkerMode::PrepareCpu) && std::holds_alternative<Events::ModelReady>(event)) {
-            m_probeTimeout.start(probeTimeout);
-        }
-        Q_EMIT received(event);
+        Q_EMIT received(**decoded);
     }
 }
 
@@ -155,22 +134,11 @@ void WorkerHost::readStderr()
     }
 }
 
-void WorkerHost::timeout()
-{
-    m_timedOut = true;
-    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(probeTimeout).count();
-    Q_EMIT received(Events::Error{.message = tr("GPU setup check timed out after %1 seconds.").arg(seconds)});
-    if (m_process) {
-        m_process->kill();
-    }
-}
-
 void WorkerHost::handleError(QProcess::ProcessError error)
 {
     // Every other error is followed by finished(), which handles it there
     if (error == QProcess::FailedToStart && m_process) {
-        Q_EMIT received(Events::Error{.message = m_process->errorString()});
-        finish(-1);
+        finish(WorkerExits::FailedToStart{.error = m_process->errorString()});
     }
 }
 
@@ -184,24 +152,27 @@ void WorkerHost::handleFinished(int code, QProcess::ExitStatus status)
     readStdout();
     readStderr();
 
-    // A kill that was asked for also counts as a crash, but is not one to report
-    if (status == QProcess::CrashExit && !m_cancelled && !m_timedOut) {
-        m_crashed = true;
-        Q_EMIT received(Events::Error{.message = tr("The native ncnn worker crashed. See details below.")});
+    // A kill that was asked for also exits as a crash, so it is reported for its reason
+    if (m_stopReason == StopReason::Cancelled) {
+        finish(WorkerExits::Cancelled{});
+    } else if (m_stopReason == StopReason::TimedOut) {
+        finish(WorkerExits::TimedOut{});
+    } else if (status == QProcess::CrashExit) {
+        finish(WorkerExits::Crashed{});
+    } else {
+        finish(WorkerExits::Exited{.code = code});
     }
-    finish(code);
 }
 
-void WorkerHost::finish(int code)
+void WorkerHost::finish(const WorkerExit &exit)
 {
     QProcess *process = m_process;
     if (process == nullptr) {
         return;
     }
 
-    m_probeTimeout.stop();
     m_process = nullptr;
     process->deleteLater();
-    Q_EMIT finished(code, m_cancelled, m_crashed || m_timedOut);
+    Q_EMIT finished(exit);
 }
 }

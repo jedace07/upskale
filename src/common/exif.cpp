@@ -1,6 +1,9 @@
 #include "common/exif.hpp"
 
+#include <QByteArray>
+#include <QByteArrayView>
 #include <QFile>
+#include <QString>
 #include <QTransform>
 #include <QtEndian>
 
@@ -149,8 +152,8 @@ std::optional<QByteArray> webpExif(QFile &file)
     }
     return std::nullopt;
 }
-}
 
+// The orientation stored in a PNG eXIf or WebP EXIF chunk, or none for other formats
 QImageIOHandler::Transformations containerOrientation(const QString &path, QByteArrayView format)
 {
     const bool png = format.compare("png"_ba, Qt::CaseInsensitive) == 0;
@@ -165,6 +168,21 @@ QImageIOHandler::Transformations containerOrientation(const QString &path, QByte
     }
     const std::optional<QByteArray> exif = png ? pngExif(file) : webpExif(file);
     return exif ? parseTiff(*exif) : QImageIOHandler::TransformationNone;
+}
+}
+
+bool Orientation::transposed() const
+{
+    return (native | container).testFlag(QImageIOHandler::TransformationRotate90);
+}
+
+Orientation orientation(const QImageReader &reader)
+{
+    const QImageIOHandler::Transformations native = reader.transformation();
+    if (native != QImageIOHandler::TransformationNone) {
+        return Orientation{.native = native, .container = QImageIOHandler::TransformationNone};
+    }
+    return Orientation{.native = native, .container = containerOrientation(reader.fileName(), reader.format())};
 }
 
 QImage applyOrientation(const QImage &image, QImageIOHandler::Transformations orientation)

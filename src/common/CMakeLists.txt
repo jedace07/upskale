@@ -5,10 +5,9 @@ qt_add_library(upskale_common STATIC
     exif.hpp
     macos_sandbox.cpp
     macos_sandbox.hpp
-    paths.cpp
-    paths.hpp
     protocol.cpp
     protocol.hpp
+    translate.hpp
 )
 
 target_include_directories(upskale_common PUBLIC ${PROJECT_SOURCE_DIR}/src)

@@ -58,7 +58,7 @@ _upskale_fetch_model_file(${UPSKALE_MODEL_PARAM_FILE} ${UPSKALE_MODEL_STEM}.para
 _upskale_fetch_model_file(${UPSKALE_MODEL_WEIGHTS_FILE} ${UPSKALE_MODEL_STEM}.bin ${UPSKALE_MODEL_WEIGHTS_SHA256})
 
 # The model's license travels with it
-configure_file(${PROJECT_SOURCE_DIR}/src/upskale/licenses/Real-ESRGAN.txt ${UPSKALE_MODEL_DIR}/${UPSKALE_MODEL_STEM}.license.txt COPYONLY)
+configure_file(${PROJECT_SOURCE_DIR}/src/licenses/Real-ESRGAN.txt ${UPSKALE_MODEL_DIR}/${UPSKALE_MODEL_STEM}.license.txt COPYONLY)
 
 install(FILES
     ${UPSKALE_MODEL_DIR}/${UPSKALE_MODEL_STEM}.param

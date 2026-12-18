@@ -17,7 +17,7 @@ struct FloatImage {
     std::vector<float> pixels;
 };
 
-// Upscales one normalized RGB tile; the engine implements it
+// Upscales one normalized RGB tile by a fixed scale; the engine implements it
 class TileRunner
 {
 public:
@@ -28,8 +28,18 @@ public:
     TileRunner &operator=(TileRunner &&) = delete;
     virtual ~TileRunner() = default;
 
+    // How many times each tile grows
+    [[nodiscard]] virtual int scale() const = 0;
+
     // Return the enlarged tile with values clamped to [0, 1], or why inference failed
     [[nodiscard]] virtual std::expected<FloatImage, QString> infer(const FloatImage &tile) = 0;
+};
+
+// How an image is split for the model: tiles of this edge, each fed this much of the
+// surrounding image as context
+struct Tiling {
+    int size = 128;
+    int padding = 16;
 };
 
 // A static image split into what the pipeline works on, already upright
@@ -42,27 +52,17 @@ struct SourceImage {
     QColorSpace colorSpace;
 };
 
-// Why one image failed, and whether the model failed, which the CPU may recover from
-struct UpscaleFailure {
-    QString message;
-    bool inference = false;
-};
-
 using ProgressCallback = std::function<void(int done, int total)>;
 
 // Load a static image, honoring its orientation and keeping its color profile
 [[nodiscard]] std::expected<SourceImage, QString> loadImage(const QString &path);
 
-// Enhance padded tiles with the runner and resize to the requested output scale;
-// scales at or below 1 bypass inference, so the runner may be null for them. Tile
-// padding reduces seams but cannot match full-frame inference for models with large
-// receptive fields or global operations
-[[nodiscard]] std::expected<QImage, UpscaleFailure>
-upscaleImage(const SourceImage &image, TileRunner *runner, int modelScale, double outputScale, int tileSize, int padding, const ProgressCallback &progress);
+// Enlarge RGB888 pixels by the runner's scale, tile by tile. Tile padding reduces seams
+// but cannot match full-frame inference for models with large receptive fields or
+// global operations
+[[nodiscard]] std::expected<QImage, QString> enhance(const QImage &rgb, TileRunner &runner, Tiling tiling, const ProgressCallback &progress);
 
-// Publish a complete PNG under a new name in the output folder and never overwrite a
-// file. The scratch file shares the folder, so an exclusive hard link publishes it
-// atomically; file systems without hard links get an exclusive copy instead
-[[nodiscard]] std::expected<QString, QString>
-saveOutput(const QImage &image, const QString &source, const QString &outputDir, double scale, const QString &stagingPath);
+// Resize RGB pixels, enhanced or not, to the source's size times the output scale, then
+// put back its alpha channel and color profile
+[[nodiscard]] QImage compose(const SourceImage &source, const QImage &rgb, double outputScale);
 }

@@ -6,12 +6,14 @@
 
 namespace Upskale
 {
-// Verified local paths to the ncnn model's graph and weights
-struct ModelPaths {
+// An ncnn model: verified local paths to its graph and weights, and how many times it
+// enlarges an image
+struct Model {
     QString param;
     QString weights;
+    int scale = 1;
 };
 
 // Return the model shipped with this build once its size and SHA-256 check out
-[[nodiscard]] std::expected<ModelPaths, QString> bundledModel();
+[[nodiscard]] std::expected<Model, QString> bundledModel();
 }

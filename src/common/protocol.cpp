@@ -7,11 +7,13 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 
-#include <algorithm>
+#include <QSet>
+
 #include <cmath>
-#include <initializer_list>
 #include <limits>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -20,7 +22,8 @@ namespace Upskale
 namespace
 {
 // Reads typed fields from one JSON object and keeps the first problem it finds, so a
-// message is checked field by field and rejected once at the end
+// message is checked field by field and rejected once at the end. Every key it reads
+// is allowed, and any other key in the object is an unknown field
 class FieldReader
 {
 public:
@@ -41,7 +44,7 @@ public:
     // A string that may also be null or absent
     std::optional<QString> optionalString(QLatin1StringView key)
     {
-        const QJsonValue value = m_object.value(key);
+        const QJsonValue value = lookup(key);
         if (value.isUndefined() || value.isNull()) {
             return std::nullopt;
         }
@@ -125,14 +128,14 @@ public:
         return m_error;
     }
 
-    // The first problem found, counting any field outside the ones the message may have
-    [[nodiscard]] std::optional<QString> error(std::initializer_list<QLatin1StringView> fields) const
+    // The first problem found, counting any field that was never read
+    [[nodiscard]] std::optional<QString> error() const
     {
         if (m_error) {
             return m_error;
         }
         for (auto it = m_object.constBegin(); it != m_object.constEnd(); ++it) {
-            if (std::ranges::find(fields, it.key()) == fields.end()) {
+            if (!m_read.contains(it.key())) {
                 return u"Unknown field \"%1\""_s.arg(it.key());
             }
         }
@@ -140,9 +143,15 @@ public:
     }
 
 private:
+    QJsonValue lookup(QLatin1StringView key)
+    {
+        m_read.insert(key);
+        return m_object.value(key);
+    }
+
     QJsonValue required(QLatin1StringView key)
     {
-        const QJsonValue value = m_object.value(key);
+        const QJsonValue value = lookup(key);
         if (value.isUndefined()) {
             reject(u"Missing field \"%1\""_s.arg(key));
         }
@@ -151,7 +160,7 @@ private:
 
     QJsonValue withFallback(QLatin1StringView key, bool hasFallback)
     {
-        return hasFallback ? m_object.value(key) : required(key);
+        return hasFallback ? lookup(key) : required(key);
     }
 
     template<typename T>
@@ -162,6 +171,7 @@ private:
     }
 
     QJsonObject m_object;
+    QSet<QString> m_read;
     std::optional<QString> m_error;
 };
 
@@ -178,60 +188,187 @@ std::expected<QJsonObject, QString> parseObject(QByteArrayView json)
     return document.object();
 }
 
-QJsonObject toJson(const WorkerEvent &event)
-{
-    using namespace Events;
+// One field of an event: its JSON key and the member that holds it
+template<typename Event, typename Value>
+struct Field {
+    QLatin1StringView key;
+    Value Event::*member;
+};
 
-    // Field names match the Python worker, so either side can talk to the other
-    return std::visit(
-        [](const auto &value) -> QJsonObject {
-            using T = std::decay_t<decltype(value)>;
-            if constexpr (std::is_same_v<T, ModelReady>) {
-                return {{u"event"_s, u"model_ready"_s}};
-            } else if constexpr (std::is_same_v<T, RuntimeReady>) {
-                return {
-                    {u"event"_s, u"runtime_ready"_s},
-                    {u"backend"_s, value.backend},
-                    {u"gpu"_s, value.gpu},
-                    {u"runtime_path"_s, value.runtimePath ? QJsonValue(*value.runtimePath) : QJsonValue(QJsonValue::Null)},
-                };
-            } else if constexpr (std::is_same_v<T, EngineReady>) {
-                return {{u"event"_s, u"engine_ready"_s}, {u"backend"_s, value.backend}, {u"gpu"_s, value.gpu}};
-            } else if constexpr (std::is_same_v<T, Status>) {
-                return {{u"event"_s, u"status"_s}, {u"message"_s, value.message}};
-            } else if constexpr (std::is_same_v<T, Started>) {
-                return {{u"event"_s, u"started"_s}, {u"index"_s, value.index}, {u"source"_s, value.source}};
-            } else if constexpr (std::is_same_v<T, Progress>) {
-                return {{u"event"_s, u"progress"_s}, {u"index"_s, value.index}, {u"done"_s, value.done}, {u"total"_s, value.total}};
-            } else if constexpr (std::is_same_v<T, Saved>) {
-                return {
-                    {u"event"_s, u"saved"_s},
-                    {u"index"_s, value.index},
-                    {u"source"_s, value.source},
-                    {u"output"_s, value.output},
-                    {u"output_scale"_s, value.outputScale},
-                };
-            } else if constexpr (std::is_same_v<T, ImageError>) {
-                return {{u"event"_s, u"image_error"_s}, {u"index"_s, value.index}, {u"message"_s, value.message}};
-            } else if constexpr (std::is_same_v<T, Error>) {
-                return {{u"event"_s, u"error"_s}, {u"message"_s, value.message}};
-            } else {
-                static_assert(std::is_same_v<T, Complete>);
-                return {{u"event"_s, u"complete"_s}, {u"succeeded"_s, value.succeeded}, {u"failed"_s, value.failed}};
-            }
-        },
-        event);
+// Each event's name on the wire and its fields, from which it is read and written
+template<typename Event>
+struct EventTraits;
+
+template<>
+struct EventTraits<Events::ModelReady> {
+    static constexpr auto name = "model_ready"_L1;
+    static constexpr std::tuple<> fields{};
+};
+
+template<>
+struct EventTraits<Events::RuntimeReady> {
+    static constexpr auto name = "runtime_ready"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "backend"_L1, .member = &Events::RuntimeReady::backend},
+        Field{.key = "gpu"_L1, .member = &Events::RuntimeReady::gpu},
+        Field{.key = "runtime_path"_L1, .member = &Events::RuntimeReady::runtimePath},
+    };
+};
+
+template<>
+struct EventTraits<Events::EngineReady> {
+    static constexpr auto name = "engine_ready"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "backend"_L1, .member = &Events::EngineReady::backend},
+        Field{.key = "gpu"_L1, .member = &Events::EngineReady::gpu},
+    };
+};
+
+template<>
+struct EventTraits<Events::Status> {
+    static constexpr auto name = "status"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "message"_L1, .member = &Events::Status::message},
+    };
+};
+
+template<>
+struct EventTraits<Events::Started> {
+    static constexpr auto name = "started"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "index"_L1, .member = &Events::Started::index},
+        Field{.key = "source"_L1, .member = &Events::Started::source},
+    };
+};
+
+template<>
+struct EventTraits<Events::Progress> {
+    static constexpr auto name = "progress"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "index"_L1, .member = &Events::Progress::index},
+        Field{.key = "done"_L1, .member = &Events::Progress::done},
+        Field{.key = "total"_L1, .member = &Events::Progress::total},
+    };
+};
+
+template<>
+struct EventTraits<Events::Saved> {
+    static constexpr auto name = "saved"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "index"_L1, .member = &Events::Saved::index},
+        Field{.key = "source"_L1, .member = &Events::Saved::source},
+        Field{.key = "output"_L1, .member = &Events::Saved::output},
+        Field{.key = "output_scale"_L1, .member = &Events::Saved::outputScale},
+    };
+};
+
+template<>
+struct EventTraits<Events::ImageError> {
+    static constexpr auto name = "image_error"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "index"_L1, .member = &Events::ImageError::index},
+        Field{.key = "message"_L1, .member = &Events::ImageError::message},
+    };
+};
+
+template<>
+struct EventTraits<Events::Error> {
+    static constexpr auto name = "error"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "message"_L1, .member = &Events::Error::message},
+    };
+};
+
+template<>
+struct EventTraits<Events::Complete> {
+    static constexpr auto name = "complete"_L1;
+    static constexpr std::tuple fields{
+        Field{.key = "succeeded"_L1, .member = &Events::Complete::succeeded},
+        Field{.key = "failed"_L1, .member = &Events::Complete::failed},
+    };
+};
+
+// Read one field with the reader method for its type
+void readField(FieldReader &reader, QLatin1StringView key, QString &value)
+{
+    value = reader.string(key);
 }
 
-// Read the fields of one event type, rejecting it if any are missing, wrong or unknown
-template<typename Event>
-std::expected<std::optional<WorkerEvent>, QString> readEvent(FieldReader &reader, std::initializer_list<QLatin1StringView> fields, Event (*read)(FieldReader &))
+void readField(FieldReader &reader, QLatin1StringView key, std::optional<QString> &value)
 {
-    Event event = read(reader);
-    if (const auto error = reader.error(fields)) {
+    value = reader.optionalString(key);
+}
+
+void readField(FieldReader &reader, QLatin1StringView key, int &value)
+{
+    value = reader.integer(key);
+}
+
+void readField(FieldReader &reader, QLatin1StringView key, double &value)
+{
+    value = reader.number(key);
+}
+
+void readField(FieldReader &reader, QLatin1StringView key, bool &value)
+{
+    value = reader.boolean(key);
+}
+
+// An absent optional string is written as null
+template<typename Value>
+QJsonValue toJsonValue(const Value &value)
+{
+    return QJsonValue(value);
+}
+
+QJsonValue toJsonValue(const std::optional<QString> &value)
+{
+    return value ? QJsonValue(*value) : QJsonValue(QJsonValue::Null);
+}
+
+template<typename Event>
+QJsonObject toJson(const Event &event)
+{
+    QJsonObject object{{u"event"_s, EventTraits<Event>::name}};
+    std::apply(
+        [&](const auto &...field) {
+            (object.insert(field.key, toJsonValue(event.*field.member)), ...);
+        },
+        EventTraits<Event>::fields);
+    return object;
+}
+
+// Read the fields of one event type in order, rejecting it if any are missing, wrong
+// or unknown
+template<typename Event>
+std::expected<WorkerEvent, QString> readEvent(FieldReader &reader)
+{
+    Event event{};
+    std::apply(
+        [&](const auto &...field) {
+            (readField(reader, field.key, event.*field.member), ...);
+        },
+        EventTraits<Event>::fields);
+    if (const auto error = reader.error()) {
         return std::unexpected(*error);
     }
     return WorkerEvent{std::move(event)};
+}
+
+// Read the event whose name matches, searching the variant's alternatives in order
+template<std::size_t... Index>
+std::optional<std::expected<WorkerEvent, QString>> readNamedEvent(FieldReader &reader, const QString &name, std::index_sequence<Index...> /*alternatives*/)
+{
+    std::optional<std::expected<WorkerEvent, QString>> result;
+    const auto tryEvent = [&]<typename Event>(std::type_identity<Event> /*type*/) {
+        if (name == EventTraits<Event>::name) {
+            result = readEvent<Event>(reader);
+            return true;
+        }
+        return false;
+    };
+    (tryEvent(std::type_identity<std::variant_alternative_t<Index, WorkerEvent>>{}) || ...);
+    return result;
 }
 }
 
@@ -292,9 +429,7 @@ std::expected<UpscaleRequest, QString> decodeRequest(const QByteArray &json)
         reader.reject(u"The padding must be between 0 and %1"_s.arg(maxPadding));
     }
 
-    const auto error =
-        reader.error({"images"_L1, "output_dir"_L1, "output_scale"_L1, "tile_size"_L1, "padding"_L1, "allow_gpu"_L1, "job_id"_L1, "sandbox_bookmarks"_L1});
-    if (error) {
+    if (const auto error = reader.error()) {
         return std::unexpected(*error);
     }
     return request;
@@ -302,13 +437,16 @@ std::expected<UpscaleRequest, QString> decodeRequest(const QByteArray &json)
 
 QByteArray encodeEvent(const WorkerEvent &event)
 {
-    return eventPrefix.toByteArray() + QJsonDocument(toJson(event)).toJson(QJsonDocument::Compact);
+    const QJsonObject object = std::visit(
+        [](const auto &value) {
+            return toJson(value);
+        },
+        event);
+    return eventPrefix.toByteArray() + QJsonDocument(object).toJson(QJsonDocument::Compact);
 }
 
 std::expected<std::optional<WorkerEvent>, QString> decodeEvent(QByteArrayView line)
 {
-    using namespace Events;
-
     if (!line.startsWith(eventPrefix)) {
         return std::nullopt;
     }
@@ -320,61 +458,11 @@ std::expected<std::optional<WorkerEvent>, QString> decodeEvent(QByteArrayView li
 
     FieldReader reader(*object);
     const QString name = reader.string("event"_L1);
-
-    if (name == "model_ready"_L1) {
-        return readEvent<ModelReady>(reader, {"event"_L1}, [](FieldReader &) {
-            return ModelReady{};
-        });
-    }
-    if (name == "runtime_ready"_L1) {
-        return readEvent<RuntimeReady>(reader, {"event"_L1, "backend"_L1, "gpu"_L1, "runtime_path"_L1}, [](FieldReader &r) {
-            return RuntimeReady{.backend = r.string("backend"_L1), .gpu = r.boolean("gpu"_L1), .runtimePath = r.optionalString("runtime_path"_L1)};
-        });
-    }
-    if (name == "engine_ready"_L1) {
-        return readEvent<EngineReady>(reader, {"event"_L1, "backend"_L1, "gpu"_L1}, [](FieldReader &r) {
-            return EngineReady{.backend = r.string("backend"_L1), .gpu = r.boolean("gpu"_L1)};
-        });
-    }
-    if (name == "status"_L1) {
-        return readEvent<Status>(reader, {"event"_L1, "message"_L1}, [](FieldReader &r) {
-            return Status{.message = r.string("message"_L1)};
-        });
-    }
-    if (name == "started"_L1) {
-        return readEvent<Started>(reader, {"event"_L1, "index"_L1, "source"_L1}, [](FieldReader &r) {
-            return Started{.index = r.integer("index"_L1), .source = r.string("source"_L1)};
-        });
-    }
-    if (name == "progress"_L1) {
-        return readEvent<Progress>(reader, {"event"_L1, "index"_L1, "done"_L1, "total"_L1}, [](FieldReader &r) {
-            return Progress{.index = r.integer("index"_L1), .done = r.integer("done"_L1), .total = r.integer("total"_L1)};
-        });
-    }
-    if (name == "saved"_L1) {
-        return readEvent<Saved>(reader, {"event"_L1, "index"_L1, "source"_L1, "output"_L1, "output_scale"_L1}, [](FieldReader &r) {
-            return Saved{
-                .index = r.integer("index"_L1),
-                .source = r.string("source"_L1),
-                .output = r.string("output"_L1),
-                .outputScale = r.number("output_scale"_L1),
-            };
-        });
-    }
-    if (name == "image_error"_L1) {
-        return readEvent<ImageError>(reader, {"event"_L1, "index"_L1, "message"_L1}, [](FieldReader &r) {
-            return ImageError{.index = r.integer("index"_L1), .message = r.string("message"_L1)};
-        });
-    }
-    if (name == "error"_L1) {
-        return readEvent<Error>(reader, {"event"_L1, "message"_L1}, [](FieldReader &r) {
-            return Error{.message = r.string("message"_L1)};
-        });
-    }
-    if (name == "complete"_L1) {
-        return readEvent<Complete>(reader, {"event"_L1, "succeeded"_L1, "failed"_L1}, [](FieldReader &r) {
-            return Complete{.succeeded = r.integer("succeeded"_L1), .failed = r.integer("failed"_L1)};
-        });
+    if (auto event = readNamedEvent(reader, name, std::make_index_sequence<std::variant_size_v<WorkerEvent>>())) {
+        if (!*event) {
+            return std::unexpected(event->error());
+        }
+        return std::move(**event);
     }
 
     if (const auto &error = reader.firstError()) {

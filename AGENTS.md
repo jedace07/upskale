@@ -2,24 +2,17 @@
 
 - Comments must always start with a capital and never end with a period.
 
-## Python
+## Packaging scripts
 
-The app in `src/upskale` and the packaging scripts in `scripts`.
+The scripts in `scripts`, run with `uv run`.
 
-- Prefer single quotes, but docstrings are sill double quotes.
-- Use numpy docstring style when asked to write docstrings.
-- Strictly typed, target Python 3.13.
-- Follow pyright and ruff rules.
-- Use `uv` for package management.
-- Use `uv add` to add packages.
-- Use `uv run` to run files.
-- Use logging instead of prints, unless the project already has a preference.
-- Prefer asyncio and multiprocessing where possible.
-- Make clean seperations of module files per functionality, making use of package folders with `__init__.py`.
+- Prefer single quotes, but docstrings are still double quotes.
+- Strictly typed. Follow pyright and ruff rules.
+- Use logging instead of prints.
 
 ## C++
 
-The port in `src/app`, `src/common`, `src/views` and `src/worker`, built with CMake. Until it replaces the Python app, it reads the QML and icons in place from `src/upskale/ui`. The first configure downloads ncnn and the model. To run the C++ worker from the Python app, point `UPSKALE_WORKER` at it.
+The app in `src/app`, `src/common`, `src/views` and `src/worker`, with its QML in `src/qml` and icons in `src/icons`, built with CMake. The first configure downloads ncnn and the model.
 
 - Target C++23 and Qt 6.11.
 - Use only Qt's public API. Never include `private/` headers or link `Qt6::*Private` targets: on Linux the app runs on the KDE runtime's Qt, and private symbols break it on every runtime patch update. The Linux build fails if a binary imports a `Qt_6_PRIVATE_API` symbol, and QML modules go through `upskale_public_qml()` so their compiled QML stays on the public ABI.
