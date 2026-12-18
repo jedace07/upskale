@@ -23,6 +23,9 @@ target_link_libraries(upskale-worker PRIVATE
     ncnn
 )
 
+# On macOS the worker lives inside the app bundle, even in the build tree
+set_target_properties(upskale-worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${UPSKALE_BUILD_BINDIR})
+
 upskale_check_public_qt_abi(upskale-worker)
 
-install(TARGETS upskale-worker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS upskale-worker RUNTIME DESTINATION ${UPSKALE_INSTALL_BINDIR})

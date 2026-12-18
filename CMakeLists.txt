@@ -12,10 +12,13 @@ project(Upskale
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# The build tree mirrors the installed layout, so the worker finds the model in
-# share/upskale/models beside bin without being installed
-include(GNUInstallDirs)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR})
+# Released as the project version plus this pre-release suffix, such as -beta.1, which
+# packages and release tags use as the full version
+set(UPSKALE_VERSION_SUFFIX "")
+set(UPSKALE_VERSION ${PROJECT_VERSION}${UPSKALE_VERSION_SUFFIX})
+
+# Packages for macOS need this release of macOS or newer
+set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "Oldest macOS release to support")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 
@@ -25,12 +28,18 @@ if(LINUX)
     find_package(Qt6 6.11 REQUIRED COMPONENTS DBus Widgets)
 endif()
 
+# The Breeze icons the Windows and macOS packages bundle are SVGs, which need QtSvg
+if(APPLE)
+    find_package(Qt6 6.11 REQUIRED COMPONENTS Svg)
+endif()
+
 qt_standard_project_setup(REQUIRES 6.11)
 
 # Lay QML modules out by URI in the build tree, where qmllint and qmlls find them
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(Layout)
 include(CompilerSettings)
 include(PublicQtAbi)
 include(Ncnn)

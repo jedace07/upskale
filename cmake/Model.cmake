@@ -20,8 +20,11 @@ set(UPSKALE_MODEL_SOURCE_DIR "" CACHE PATH "Folder holding the model's upstream 
 string(SUBSTRING ${UPSKALE_MODEL_WEIGHTS_SHA256} 0 12 UPSKALE_MODEL_DIGEST)
 set(UPSKALE_MODEL_STEM ${UPSKALE_MODEL_NAME}-${UPSKALE_MODEL_DIGEST})
 
-# The build tree mirrors the Linux install layout, so the worker finds the model there too
-set(UPSKALE_MODEL_DIR ${CMAKE_BINARY_DIR}/share/upskale/models)
+# The build tree mirrors the install layout, so the worker finds the model there too
+set(UPSKALE_MODEL_DIR ${UPSKALE_BUILD_MODELDIR})
+
+# Downloads create it themselves, copies from UPSKALE_MODEL_SOURCE_DIR do not
+file(MAKE_DIRECTORY ${UPSKALE_MODEL_DIR})
 
 function(_upskale_fetch_model_file upstream destination sha256)
     set(target ${UPSKALE_MODEL_DIR}/${destination})
@@ -61,5 +64,5 @@ install(FILES
     ${UPSKALE_MODEL_DIR}/${UPSKALE_MODEL_STEM}.param
     ${UPSKALE_MODEL_DIR}/${UPSKALE_MODEL_STEM}.bin
     ${UPSKALE_MODEL_DIR}/${UPSKALE_MODEL_STEM}.license.txt
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/upskale/models
+    DESTINATION ${UPSKALE_INSTALL_MODELDIR}
 )
