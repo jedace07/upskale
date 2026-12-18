@@ -4,7 +4,7 @@
 
 ## Scripts
 
-The Python scripts in `scripts`, which check builds and refresh the bundled icons. They use only Python's standard library, and `uv run ruff` and `uv run pyright` lint them. Only the Flatpak is packaged; CI compiles Windows and macOS to keep their code building, without packaging them.
+The Python scripts in `scripts`, which check builds and refresh the bundled icons. They use only Python's standard library, and `uv run ruff` and `uv run pyright` lint them. Only the Flatpak is packaged, and CI only builds the Flatpak.
 
 - Prefer single quotes, but docstrings are still double quotes.
 - Strictly typed. Follow pyright and ruff rules.
