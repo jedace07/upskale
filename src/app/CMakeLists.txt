@@ -28,17 +28,13 @@ set_target_properties(upskale PROPERTIES
     MACOSX_BUNDLE ON
 )
 
-# Packages render the app icon from its SVG and pass it in, so plain builds need none
-set(UPSKALE_WINDOWS_ICON "" CACHE FILEPATH "Icon to embed in Upskale.exe")
-set(UPSKALE_MACOS_ICON "" CACHE FILEPATH "Icon set to put in the app bundle")
+# The app icon, rendered from flatpak/io.github.jedace07.Upskale.svg
+set(windows_icon ${PROJECT_SOURCE_DIR}/packaging/windows/Upskale.ico)
+set(macos_icon ${PROJECT_SOURCE_DIR}/packaging/macos/Upskale.icns)
 
 if(WIN32)
-    set(UPSKALE_RC_ICON "")
-    if(UPSKALE_WINDOWS_ICON)
-        # Qt gives every window the IDI_ICON1 resource as its icon
-        file(TO_CMAKE_PATH ${UPSKALE_WINDOWS_ICON} icon)
-        set(UPSKALE_RC_ICON "IDI_ICON1 ICON \"${icon}\"")
-    endif()
+    # Qt gives every window the IDI_ICON1 resource as its icon
+    set(UPSKALE_RC_ICON "IDI_ICON1 ICON \"${windows_icon}\"")
     configure_file(upskale.rc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/upskale.rc @ONLY)
     target_sources(upskale PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/upskale.rc)
 endif()
@@ -52,12 +48,9 @@ if(APPLE)
         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
         MACOSX_BUNDLE_COPYRIGHT "Mozilla Public License 2.0"
     )
-    if(UPSKALE_MACOS_ICON)
-        get_filename_component(icon_name ${UPSKALE_MACOS_ICON} NAME)
-        set_source_files_properties(${UPSKALE_MACOS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-        set_target_properties(upskale PROPERTIES MACOSX_BUNDLE_ICON_FILE ${icon_name})
-        target_sources(upskale PRIVATE ${UPSKALE_MACOS_ICON})
-    endif()
+    set_source_files_properties(${macos_icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(upskale PROPERTIES MACOSX_BUNDLE_ICON_FILE Upskale.icns)
+    target_sources(upskale PRIVATE ${macos_icon})
 endif()
 
 # The Kirigami shell only loads on a Qt that has Kirigami, which only the Linux runtime has
@@ -131,3 +124,8 @@ install(TARGETS upskale
     RUNTIME DESTINATION ${UPSKALE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+# The installer's shortcuts point at the icon beside the executable
+if(WIN32)
+    install(FILES ${windows_icon} DESTINATION ${UPSKALE_INSTALL_BINDIR})
+endif()

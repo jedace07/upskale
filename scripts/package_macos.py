@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from icons import macos_icon
 from project import COMPONENT, PROJECT, QML, build_release
 
 logger = logging.getLogger(__name__)
@@ -25,11 +24,10 @@ CODESIGN = ['/usr/bin/codesign', '--force', '--sign', '-']
 
 def deploy_application(staging: Path) -> Path:
     """Build and install the bundle, then copy in the Qt it needs."""
-    icon = macos_icon(staging / 'Upskale.icns')
     build_release(
         PROJECT / 'build' / 'macos-release',
         staging / 'install',
-        [f'-DUPSKALE_MACOS_ICON={icon}', '-DCMAKE_OSX_ARCHITECTURES=arm64'],
+        ['-DCMAKE_OSX_ARCHITECTURES=arm64'],
     )
     bundle = staging / 'install' / 'Upskale.app'
 

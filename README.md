@@ -62,7 +62,7 @@ flatpak run --filesystem="$PWD" --command=python3 org.kde.Sdk//6.11 \
   scripts/smoke_test.py build/cpp/bin --shell kirigami --shell fusion --cpu
 ```
 
-The packaging scripts for Windows, macOS and Linux tarballs live in [`scripts/`](scripts/) and run with [uv](https://docs.astral.sh/uv/):
+The packaging scripts for Windows and macOS live in [`scripts/`](scripts/). They only use Python's standard library, and [uv](https://docs.astral.sh/uv/) provides the linters that check them:
 
 ```sh
 uv run ruff check

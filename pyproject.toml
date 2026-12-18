@@ -10,33 +10,22 @@ dev = [
     "pyright>=1.1.414",
     "ruff>=0.17.6",
 ]
-# Renders the app icon for the Windows and macOS packages
-packaging = [
-    "Pillow>=13.0.0,<14",
-    "PySide6-Essentials>=6.11.3,<7",
-]
 
 [tool.uv]
-# Nothing here is installed; uv only manages the scripts' environment, which needs the
-# packaging tools too for type checking
+# Nothing here is installed. The scripts only use the standard library, so uv only
+# provides the linters
 package = false
-default-groups = ["dev", "packaging"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
 include = ["scripts"]
-# The scripts import each other as top-level modules, which must not resolve to the
-# folders under src/ that share their names
-executionEnvironments = [{ root = "scripts" }]
-exclude = ["**/node_modules", "**/__pycache__", "**/.*", ".venv", "build", "dist", ".agents"]
 
 [tool.ruff]
 # The scripts import each other as top-level modules, so they are first-party
 src = ["scripts"]
 line-length = 100
 target-version = "py313"
-extend-exclude = [".agents", "typings"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -59,10 +48,6 @@ ignore = [
     "missing-return-type-public-function",
     "missing-return-type-private-function",
 
-    # Imports and package structure
-    "implicit-namespace-package",  # Package lookup can make this annoying
-    "useless-import-alias",  # Pyright requires some `as` imports
-
     # Function and class design
     "no-self-use",  # Can easily break code
     "boolean-type-hint-positional-argument",
@@ -82,11 +67,6 @@ ignore = [
     "suppressible-exception",
     "raise-vanilla-args",  # Over-eager rule
     "raise-within-try",  # Unrealistic rule
-    # "raw-string-in-exception",  # Fine for libs like discord.py
-
-    # Async code
-    "unused-async",  # Can easily break code
-    "async-function-with-timeout",
 
     # Logging and console output
     "print",
@@ -94,7 +74,6 @@ ignore = [
 
     # Subprocess security
     "suspicious-subprocess-import",
-    "subprocess-popen-with-shell-equals-true",
     "subprocess-without-shell-equals-true",
 
     # Source and repository hygiene
@@ -104,13 +83,6 @@ ignore = [
     "missing-copyright-notice",
     "shebang-missing-executable-file",
     "ambiguous-unicode-character-string",
-    "unsorted-dunder-all",  # Public export order is deliberate
-    "unsorted-dunder-slots",  # Slot order is deliberate
-    "N",  # Qt and QML need camelCase signals, properties and overrides
-
-    # Data models and library-specific rules
-    "function-call-in-dataclass-default-argument",
-    "pandas-use-of-dot-values",  # Not a pandas codebase
 ]
 unfixable = [
     "ERA",  # Don't delete commented-out code
@@ -131,9 +103,6 @@ line-ending = "auto"
 split-on-trailing-comma = true
 combine-as-imports = true
 required-imports = ["from __future__ import annotations"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "numpy"
 
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true

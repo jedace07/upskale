@@ -79,7 +79,7 @@ jobs:
           repo-dir: flatpak-repo
           artifact-name: flatpak-x86_64
 
-      # Runs on the KDE Platform the app ships with, whose Python is enough for the test.
+      # Runs on the KDE Platform the app ships with, whose Python is enough for the test
       # flatpak-builder --run would use the SDK, and inverts the command's exit status
       - name: Smoke test the build
         run: >-
@@ -115,18 +115,16 @@ jobs:
           modules: qtimageformats
           cache: true
 
-      - run: uv sync --locked --no-dev --group packaging
-
       - name: Install Qt Installer Framework
         run: |
           $binarycreator = ./scripts/install_qt_ifw.ps1 -Destination "$env:RUNNER_TEMP/qtifw"
           "QTIFW_BINARYCREATOR=$binarycreator" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build Windows application and installer
-        run: uv run --locked --no-dev --group packaging python scripts/package_windows.py
+        run: uv run --locked --no-dev python scripts/package_windows.py
 
       - name: Check installed application and uninstall flow
-        run: uv run --locked --no-dev --group packaging python scripts/check_windows_install.py dist/upskale-windows-x86_64-setup.exe
+        run: uv run --locked --no-dev python scripts/check_windows_install.py dist/upskale-windows-x86_64-setup.exe
 
       - uses: actions/upload-artifact@v7
         with:
@@ -160,8 +158,6 @@ jobs:
           modules: qtimageformats
           cache: true
 
-      - run: uv sync --locked --no-dev --group packaging
-
       # macOS has no Vulkan loader, so the app bundles the SDK's MoltenVK and KosmicKrisp
       - name: Install the LunarG Vulkan SDK
         env:
@@ -180,7 +176,7 @@ jobs:
           echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
 
       - name: Package and check the sandboxed application
-        run: uv run --locked --no-dev --group packaging python scripts/package_macos.py
+        run: uv run --locked --no-dev python scripts/package_macos.py
 
       - uses: actions/upload-artifact@v7
         with:
