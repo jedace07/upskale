@@ -9,7 +9,7 @@ on:
         default: false
     outputs:
       version:
-        description: Project version from pyproject.toml in release tag format
+        description: Project version from CMakeLists.txt in release tag format
         value: ${{ jobs.prepare.outputs.version }}
       is_prerelease:
         description: Whether the project version is a prerelease
@@ -30,42 +30,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v10.4.2
-
       - name: Resolve release version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
-          version="$(uv run --no-project python -I src/upskale/version.py "$(uv version --short)")"
+          version="$(python3 -I scripts/project.py)"
           if [ "$RELEASE" = 'true' ] && gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::v$version already has a release. Bump the version with uv version first."
+            echo "::error::v$version already has a release. Bump the version in CMakeLists.txt first."
             exit 1
           fi
           if [[ "$version" == *-* ]]; then is_prerelease=true; else is_prerelease=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
-
-  smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: "3.13"
-          enable-cache: true
-
-      # Qt needs the EGL and GL loaders even when rendering offscreen
-      - name: Install Qt runtime libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1
-
-      - name: Smoke test without hardware acceleration
-        run: uv run --locked --no-dev python scripts/smoke_test.py
 
   flatpak:
     needs: prepare
@@ -101,6 +79,13 @@ jobs:
           repo-dir: flatpak-repo
           artifact-name: flatpak-x86_64
 
+      # Runs on the KDE Platform the app ships with, whose Python is enough for the test.
+      # flatpak-builder --run would use the SDK, and inverts the command's exit status
+      - name: Smoke test the build
+        run: >-
+          flatpak build --filesystem="$PWD" --env=XDG_CONFIG_HOME=/tmp/upskale-config
+          flatpak-build python3 scripts/smoke_test.py /app/bin --shell kirigami --shell fusion --cpu
+
   windows:
     needs: prepare
     runs-on: windows-latest
@@ -121,7 +106,16 @@ jobs:
         with:
           arch: x64
 
-      - run: uv sync --locked --no-dev --group windows-build
+      # Qt Image Formats adds WebP and TIFF; its bin folder on PATH lets CMake find Qt
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.11.*
+          arch: win64_msvc2022_64
+          modules: qtimageformats
+          cache: true
+
+      - run: uv sync --locked --no-dev --group packaging
 
       - name: Install Qt Installer Framework
         run: |
@@ -129,10 +123,10 @@ jobs:
           "QTIFW_BINARYCREATOR=$binarycreator" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build Windows application and installer
-        run: uv run --locked --no-dev --group windows-build python scripts/package_windows.py
+        run: uv run --locked --no-dev --group packaging python scripts/package_windows.py
 
       - name: Check installed application and uninstall flow
-        run: uv run --locked --no-dev --group windows-build python scripts/check_windows_install.py dist/upskale-windows-x86_64-setup.exe
+        run: uv run --locked --no-dev --group packaging python scripts/check_windows_install.py dist/upskale-windows-x86_64-setup.exe
 
       - uses: actions/upload-artifact@v7
         with:
@@ -158,9 +152,18 @@ jobs:
           python-version: "3.13"
           enable-cache: true
 
-      - run: uv sync --locked --no-dev --group macos-build
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.11.*
+          arch: clang_64
+          modules: qtimageformats
+          cache: true
 
-      - name: Install KosmicKrisp from LunarG Vulkan SDK
+      - run: uv sync --locked --no-dev --group packaging
+
+      # macOS has no Vulkan loader, so the app bundles the SDK's MoltenVK and KosmicKrisp
+      - name: Install the LunarG Vulkan SDK
         env:
           VULKAN_SDK_VERSION: 1.4.363.1
           VULKAN_SDK_SHA256: a65c707cf0a32bf8c2ca6b9af1985b7af61dbadfc19b352dae51a323f3a547a6
@@ -171,12 +174,13 @@ jobs:
           unzip -q "$archive" -d "$RUNNER_TEMP/vulkansdk-installer"
           installer="$(find "$RUNNER_TEMP/vulkansdk-installer" -maxdepth 4 -type f -path '*.app/Contents/MacOS/vulkansdk-*' | head -n 1)"
           sudo "$installer" --root "$RUNNER_TEMP/vulkansdk" --accept-licenses --default-answer --confirm-command install
-          kosmickrisp="$RUNNER_TEMP/vulkansdk/macOS/lib/libvulkan_kosmickrisp.dylib"
-          test -f "$kosmickrisp"
-          echo "UPSKALE_KOSMICKRISP=$kosmickrisp" >> "$GITHUB_ENV"
+          sdk="$RUNNER_TEMP/vulkansdk/macOS"
+          test -f "$sdk/lib/libMoltenVK.dylib"
+          test -f "$sdk/lib/libvulkan_kosmickrisp.dylib"
+          echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
 
       - name: Package and check the sandboxed application
-        run: uv run --locked --no-dev --group macos-build python scripts/package_macos.py
+        run: uv run --locked --no-dev --group packaging python scripts/package_macos.py
 
       - uses: actions/upload-artifact@v7
         with:

@@ -40,6 +40,26 @@ constexpr int gpuTypeCpu = 3;
 // KosmicKrisp uses Metal 4, which Apple introduced in macOS 26 on Apple silicon
 constexpr int kosmicKrispMinVersion = 26;
 constexpr auto kosmicKrispLibrary = "libvulkan_kosmickrisp.dylib"_L1;
+
+// The Vulkan driver for every other Mac, bundled because macOS has no Vulkan loader
+constexpr auto moltenVkLibrary = "libMoltenVK.dylib"_L1;
+
+// Whether the environment picks the Vulkan driver itself
+bool driverOverridden()
+{
+    for (const char *variable : {"NCNN_VULKAN_DRIVER", "VK_ICD_FILENAMES", "VK_DRIVER_FILES"}) {
+        if (!qEnvironmentVariableIsEmpty(variable)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A driver in Upskale.app/Contents/Frameworks, beside Contents/MacOS
+QString bundledDriver(QLatin1StringView library)
+{
+    return QDir(QCoreApplication::applicationDirPath()).filePath(u"../Frameworks/"_s + library);
+}
 #endif
 
 QString text(const char *source)
@@ -73,20 +93,13 @@ std::optional<QString> kosmicKrispDriver()
         return std::nullopt;
     }
 
-    // Respect explicit Vulkan driver overrides from the environment
-    for (const char *variable : {"NCNN_VULKAN_DRIVER", "VK_ICD_FILENAMES", "VK_DRIVER_FILES"}) {
-        if (!qEnvironmentVariableIsEmpty(variable)) {
-            return std::nullopt;
-        }
-    }
-
-    if (QOperatingSystemVersion::current().majorVersion() < kosmicKrispMinVersion) {
+    if (driverOverridden() || QOperatingSystemVersion::current().majorVersion() < kosmicKrispMinVersion) {
         return std::nullopt;
     }
 
     // Bundled in Upskale.app/Contents/Frameworks beside Contents/MacOS, otherwise from
     // the Vulkan SDK or Homebrew during development
-    QStringList candidates{QDir(QCoreApplication::applicationDirPath()).filePath(u"../Frameworks/"_s + kosmicKrispLibrary)};
+    QStringList candidates{bundledDriver(kosmicKrispLibrary)};
     if (const QString sdk = qEnvironmentVariable("VULKAN_SDK"); !sdk.isEmpty()) {
         candidates.append(sdk + u"/lib/"_s + kosmicKrispLibrary);
     }
@@ -97,6 +110,17 @@ std::optional<QString> kosmicKrispDriver()
         if (QFileInfo(candidate).isFile()) {
             return candidate;
         }
+    }
+#endif
+    return std::nullopt;
+}
+
+// The MoltenVK driver the macOS package bundles, which development builds go without
+std::optional<QString> moltenVkDriver()
+{
+#ifdef Q_OS_MACOS
+    if (const QString driver = bundledDriver(moltenVkLibrary); !driverOverridden() && QFileInfo(driver).isFile()) {
+        return driver;
     }
 #endif
     return std::nullopt;
@@ -157,7 +181,10 @@ Backend initGpuBackend()
         qCInfo(lcEngine) << "KosmicKrisp is unavailable, falling back to the default Vulkan driver";
     }
 
-    if (ncnn::create_gpu_instance() != 0) {
+    // ncnn loads the system's Vulkan loader unless it is given a driver
+    const auto driver = moltenVkDriver();
+    const QByteArray driverPath = driver ? QFile::encodeName(*driver) : QByteArray();
+    if (ncnn::create_gpu_instance(driver ? driverPath.constData() : nullptr) != 0) {
         return cpuBackend();
     }
 
