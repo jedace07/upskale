@@ -2,9 +2,6 @@ app-id: io.github.jedace07.Upskale
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
-# PySide6 built against the runtime's Qt, so Kirigami and the app share one Qt
-base: io.qt.PySide.BaseApp
-base-version: '6.11'
 command: upskale
 
 finish-args:
@@ -18,47 +15,54 @@ finish-args:
   - --filesystem=/media
   - --filesystem=/run/media
   - --filesystem=/mnt
-  # Upskale, its Python packages, ncnn and the model live in their own tree, which is
-  # also the Linux release tarball that FlatPark's package unpacks to /app/extra/upskale
-  - --env=PYTHONPATH=/app/upskale/lib/python3.13/site-packages
-  - --env=UPSKALE_MODEL_DIR=/app/upskale/share/upskale/models
-
-build-options:
-  env:
-    UV_OFFLINE: '1'
-    UV_PYTHON_DOWNLOADS: never
-    UV_NO_CACHE: '1'
-    PYTHONPATH: /app/upskale/lib/python3.13/site-packages
-    # Read by the BaseApp cleanup script, the app never uses Qt WebEngine
-    BASEAPP_REMOVE_WEBENGINE: '1'
 
 cleanup:
   - /include
+  - /lib/cmake
   - /lib/pkgconfig
   - /share/man
   - '*.a'
   - '*.la'
 
-# Drops the BaseApp's PySide tools, build packages, WebEngine and development files
-cleanup-commands:
-  - /app/cleanup-BaseApp.sh
-
 modules:
-  - uv.yaml
-  - python-dependencies.yaml
+  # Linked into the worker statically, so only its notices stay in the app
+  - name: ncnn
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      # Without this ncnn takes its version from the build date
+      - -DNCNN_VERSION=20261020
+      # Vulkan through simplevk, which loads the driver at runtime
+      - -DNCNN_VULKAN=ON
+      - -DNCNN_SIMPLEVK=ON
+      - -DNCNN_SHARED_LIB=OFF
+      - -DNCNN_BUILD_TOOLS=OFF
+      - -DNCNN_BUILD_EXAMPLES=OFF
+      - -DNCNN_BUILD_BENCHMARK=OFF
+      - -DNCNN_BUILD_TESTS=OFF
+      - -DNCNN_PYTHON=OFF
+    # flatpak-builder records ncnn's own license, but not the bundled glslang's. This
+    # runs in the build folder, so the licenses are found from the source root
+    post-install:
+      - install -Dm644 -t ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/glslang ../glslang/LICENSE.txt ../glslang/LICENSES/*
+    cleanup:
+      - /include
+      - /lib
+    sources:
+      - type: archive
+        url: https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-full-source.zip
+        sha256: 699d9acc67489eee0993a551ca1ebc247bbf0f4e33babe1dec810e6a9a52b988
+        # The archive has no top-level folder
+        strip-components: 0
 
   - name: upskale
-    buildsystem: simple
-    build-commands:
-      - uv pip install --python=/usr/bin/python3 --prefix=/app/upskale --offline --no-index --no-deps --no-build-isolation .
-      - install -Dm644 realesr-general-x4v3.param /app/upskale/share/upskale/models/realesr-general-x4v3-85ee266b632a.param
-      - install -Dm644 realesr-general-x4v3.bin /app/upskale/share/upskale/models/realesr-general-x4v3-85ee266b632a.bin
-      - install -Dm644 src/upskale/licenses/Real-ESRGAN.txt /app/upskale/share/upskale/models/realesr-general-x4v3-85ee266b632a.license.txt
-      - install -Dm644 LICENSE /app/upskale/share/licenses/upskale/LICENSE
-      - install -Dm755 flatpak/upskale.sh /app/bin/upskale
-      - install -Dm644 flatpak/io.github.jedace07.Upskale.desktop /app/share/applications/io.github.jedace07.Upskale.desktop
-      - install -Dm644 flatpak/io.github.jedace07.Upskale.metainfo.xml /app/share/metainfo/io.github.jedace07.Upskale.metainfo.xml
-      - install -Dm644 flatpak/io.github.jedace07.Upskale.svg /app/share/icons/hicolor/scalable/apps/io.github.jedace07.Upskale.svg
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      # The build has no network, so the model comes from the sources below
+      - -DUPSKALE_MODEL_SOURCE_DIR=/run/build/upskale/models
     sources:
       - type: dir
         path: ..
@@ -67,7 +71,6 @@ modules:
           - .venv
           - .flatpak-builder
           - .ruff_cache
-          - Upskale
           - build
           - dist
           - flatpak-build
@@ -76,8 +79,8 @@ modules:
       - type: file
         url: https://raw.githubusercontent.com/upscayl/custom-models/500e6a0e8d60b1bf89c685391ef464f3b909b786/models/RealESRGAN_General_x4_v3.param
         sha256: 22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714
-        dest-filename: realesr-general-x4v3.param
+        dest: models
       - type: file
         url: https://raw.githubusercontent.com/upscayl/custom-models/500e6a0e8d60b1bf89c685391ef464f3b909b786/models/RealESRGAN_General_x4_v3.bin
         sha256: 85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1
-        dest-filename: realesr-general-x4v3.bin
+        dest: models

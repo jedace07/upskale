@@ -1,150 +1,53 @@
-"""Build a standalone Windows app with pyside6-deploy and an offline Qt IFW installer."""
+"""Build Upskale with CMake and windeployqt, then an offline Qt IFW installer."""
 
 from __future__ import annotations
 
 import argparse
 import os
 import platform
-import shlex
 import shutil
 import subprocess
 import sys
-from configparser import ConfigParser
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from package_assets import COMPONENT, ENTRY_POINT, copy_dependency_licenses
-from PIL import Image
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPainter
-from PySide6.QtSvg import QSvgRenderer
-
-from upskale.core.models import ensure_default_model
-from upskale.version import application_version
-
-# Windows picks the closest of these for the taskbar, title bar and shortcuts
-ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+from icons import windows_icon
+from project import COMPONENT, PROJECT, QML, build_release, project_version
 
 
-def create_icon(source: Path, destination: Path) -> None:
-    """Render the existing app artwork into a Windows icon at multiple sizes."""
-    renderer = QSvgRenderer(str(source))
-    if not renderer.isValid():
-        msg = f'Invalid application icon: {source}'
-        raise RuntimeError(msg)
-
-    # Render once at the largest size, Pillow scales it down for the rest
-    image = QImage(256, 256, QImage.Format.Format_RGBA8888)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    renderer.render(painter)
-    painter.end()
-
-    Image.frombytes('RGBA', (256, 256), bytes(image.bits())).save(
-        destination, sizes=[(size, size) for size in ICON_SIZES]
+def deploy_application(staging: Path) -> Path:
+    """Build and install the app, then copy in the Qt it needs."""
+    icon = windows_icon(staging / 'Upskale.ico')
+    payload = staging / 'app'
+    build_release(
+        PROJECT / 'build' / 'windows-release', payload, [f'-DUPSKALE_WINDOWS_ICON={icon}']
     )
 
-
-def write_deploy_spec(staging: Path) -> Path:
-    """Write the pyside6-deploy configuration for a standalone Nuitka build."""
-    # Windows version fields only take numbers, so drop the pre-release suffix
-    release_version = application_version().split('-', 1)[0]
-
-    qml_files = ','.join(
-        path.relative_to(staging).as_posix()
-        for path in sorted((staging / 'upskale' / 'ui' / 'qml').rglob('*.qml'))
-    )
-
-    # Dynamically imported inside the worker, so tell Nuitka to bundle ncnn
-    nuitka_arguments = [
-        '--assume-yes-for-downloads',
-        '--msvc=latest',
-        '--windows-console-mode=attach',
-        '--include-package=ncnn',
-        '--include-distribution-metadata=upskale',
-        '--product-name=Upskale',
-        '--company-name=jedace07',
-        '--file-description=Upskale image upscaler',
-        f'--file-version={release_version}',
-        f'--product-version={release_version}',
-    ]
-
-    config = ConfigParser()
-    config.read_dict(
-        {
-            'app': {
-                'title': 'Upskale',
-                'project_dir': '.',
-                'input_file': 'Upskale.py',
-                'exec_directory': 'frozen',
-                'project_file': '',
-                'icon': 'Upskale.ico',
-            },
-            'python': {'packages': 'Nuitka'},
-            'qt': {
-                'qml_files': qml_files,
-                'excluded_qml_plugins': '',
-                'modules': 'Core,Gui,Qml,Quick,QuickControls2,Network,Svg',
-                'plugins': '',
-            },
-            'nuitka': {'mode': 'standalone', 'extra_args': shlex.join(nuitka_arguments)},
-        }
-    )
-
-    spec = staging / 'pysidedeploy.spec'
-    with spec.open('w', encoding='utf-8') as stream:
-        config.write(stream)
-
-    return spec
-
-
-def deploy_application(project: Path, staging: Path) -> Path:
-    """Compile an isolated source tree with the Vulkan-enabled ncnn wheel."""
-    # Build from a copy, pyside6-deploy writes its output next to the sources
-    shutil.copytree(
-        project / 'src' / 'upskale',
-        staging / 'upskale',
-        ignore=shutil.ignore_patterns('__pycache__'),
-    )
-    (staging / 'Upskale.py').write_text(ENTRY_POINT, encoding='utf-8')
-    create_icon(project / 'flatpak' / f'{COMPONENT}.svg', staging / 'Upskale.ico')
-    spec = write_deploy_spec(staging)
-
+    # The QML is compiled in, so windeployqt scans its sources for imports. Nothing calls
+    # QtSvg, but the bundled Breeze icons are SVGs that need it and its icon engine
     subprocess.run(
-        ['pyside6-deploy', '--config-file', str(spec), '--force', '--no-install'],
-        cwd=staging,
+        [
+            'windeployqt',
+            '--release',
+            '--qmldir',
+            str(QML),
+            '--svg',
+            '--no-compiler-runtime',
+            str(payload / 'Upskale.exe'),
+            str(payload / 'upskale-worker.exe'),
+        ],
         check=True,
     )
 
-    payload = staging / 'frozen' / 'Upskale.dist'
-    if not (payload / 'Upskale.exe').is_file():
-        msg = 'pyside6-deploy did not produce the standalone Upskale.exe.'
-        raise RuntimeError(msg)
+    # Shortcuts point at the icon beside the executable
+    shutil.copy2(icon, payload / 'Upskale.ico')
 
-    # Everything the app needs at runtime besides the compiled code
-    shutil.copy2(staging / 'Upskale.ico', payload / 'Upskale.ico')
-    ensure_default_model(directory=payload / 'models')
-    for filename in ('README.md', 'LICENSE'):
-        shutil.copy2(project / filename, payload / filename)
-
-    copy_dependency_licenses(payload / 'licenses')
-    shutil.copytree(
-        project / 'packaging' / 'windows' / 'licenses', payload / 'licenses', dirs_exist_ok=True
-    )
-
-    # Start the real executable once, so a missing Qt plugin or QML file fails the build
-    check_environment = os.environ.copy()
-    check_environment['UPSKALE_STARTUP_CHECK'] = '1'
-    check_environment['QT_QPA_PLATFORM'] = 'offscreen'
+    # Run the real executables once, so a missing Qt plugin or QML import fails the build
     subprocess.run(
-        [str(payload / 'Upskale.exe')],
-        cwd=payload,
-        env=check_environment,
-        timeout=30,
+        [sys.executable, str(PROJECT / 'scripts' / 'smoke_test.py'), str(payload), '--cpu'],
         check=True,
     )
-
     return payload
 
 
@@ -162,11 +65,15 @@ def _require_build_host(binarycreator: Path) -> None:
         msg = f'Qt Installer Framework binarycreator was not found: {binarycreator}'
         raise RuntimeError(msg)
 
+    if shutil.which('windeployqt') is None:
+        msg = "windeployqt was not found; put Qt's bin folder on PATH."
+        raise RuntimeError(msg)
 
-def _lay_out_installer(project: Path, staging: Path, payload: Path) -> Path:
+
+def _lay_out_installer(staging: Path, payload: Path) -> Path:
     """Arrange the Qt IFW config and package folders around the payload."""
     layout = staging / 'installer'
-    shutil.copytree(project / 'packaging' / 'windows', layout)
+    shutil.copytree(PROJECT / 'packaging' / 'windows', layout)
     component = layout / 'packages' / COMPONENT
 
     # Keep the application's Qt DLLs away from the Qt IFW maintenance tool
@@ -175,15 +82,15 @@ def _lay_out_installer(project: Path, staging: Path, payload: Path) -> Path:
 
     # Shown by the installer itself, before anything is installed
     shutil.copy2(staging / 'Upskale.ico', layout / 'config' / 'Upskale.ico')
-    shutil.copy2(project / 'LICENSE', component / 'meta' / 'LICENSE')
+    shutil.copy2(PROJECT / 'LICENSE', component / 'meta' / 'LICENSE')
     shutil.copy2(
-        project / 'src' / 'upskale' / 'licenses' / 'Real-ESRGAN.txt',
+        PROJECT / 'src' / 'licenses' / 'Real-ESRGAN.txt',
         component / 'meta' / 'Real-ESRGAN.txt',
     )
 
     for metadata_file in (layout / 'config' / 'config.xml', component / 'meta' / 'package.xml'):
         content = metadata_file.read_text(encoding='utf-8')
-        content = content.replace('@VERSION@', application_version()).replace(
+        content = content.replace('@VERSION@', project_version()).replace(
             '@RELEASE_DATE@', datetime.now(UTC).date().isoformat()
         )
         metadata_file.write_text(content, encoding='utf-8')
@@ -191,22 +98,21 @@ def _lay_out_installer(project: Path, staging: Path, payload: Path) -> Path:
     return layout
 
 
-def package_windows(project: Path, *, binarycreator: Path) -> Path:
-    """Create a per-user installer containing the app, ncnn runtime and model."""
+def package_windows(*, binarycreator: Path) -> Path:
+    """Create a per-user installer containing the app, its worker and the model."""
     _require_build_host(binarycreator)
 
-    project = project.resolve()
-    build = project / 'build'
+    build = PROJECT / 'build'
     build.mkdir(exist_ok=True)
-    dist = project / 'dist'
+    dist = PROJECT / 'dist'
     dist.mkdir(exist_ok=True)
     installer = dist / 'upskale-windows-x86_64-setup.exe'
 
     # Work in a scratch folder so a failed build never leaves an installer in dist
     with TemporaryDirectory(prefix='windows-', dir=build) as temporary:
         staging = Path(temporary)
-        payload = deploy_application(project, staging)
-        layout = _lay_out_installer(project, staging, payload)
+        payload = deploy_application(staging)
+        layout = _lay_out_installer(staging, payload)
 
         output = staging / installer.name
         subprocess.run(
@@ -246,8 +152,7 @@ def main() -> int:
             'Install Qt Installer Framework and supply --binarycreator or QTIFW_BINARYCREATOR.'
         )
 
-    project = Path(__file__).resolve().parent.parent
-    print(package_windows(project, binarycreator=arguments.binarycreator))
+    print(package_windows(binarycreator=arguments.binarycreator))
     return 0
 
 

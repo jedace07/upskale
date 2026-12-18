@@ -1,9 +1,12 @@
 """Build the Linux release tarball for FlatPark.
 
-The Flatpak manifest installs Upskale, its Python packages, ncnn and the model in
-their own tree, which this script packs as the release tarball. FlatPark's
-registry package unpacks that tarball with extra-data, so it only runs on the
-KDE runtime and PySide BaseApp the manifest builds against.
+The Flatpak manifest builds ncnn and Upskale into the app's tree, whose binaries,
+model and data this script packs as the release tarball. FlatPark's registry
+package unpacks that tarball with extra-data, so it only runs on the KDE runtime
+the manifest builds against. The worker finds the model relative to itself, so the
+tree works wherever it is unpacked.
+
+The KDE Platform and SDK the manifest names must already be installed.
 """
 
 from __future__ import annotations
@@ -14,16 +17,20 @@ import hashlib
 import logging
 import subprocess
 import tarfile
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from upskale.version import application_version
+from project import COMPONENT, PROJECT, project_version
 
-PROJECT = Path(__file__).resolve().parents[1]
-FLATPAK = PROJECT / 'flatpak'
-COMPONENT = 'io.github.jedace07.Upskale'
-MANIFEST = FLATPAK / f'{COMPONENT}.yaml'
+if TYPE_CHECKING:
+    from pathlib import Path
+
+MANIFEST = PROJECT / 'flatpak' / f'{COMPONENT}.yaml'
 BUILD = PROJECT / 'build' / 'flatpak-payload'
 ARCHIVE = 'upskale-linux-x86_64.tar.gz'
+
+# The parts of the app's tree the tarball carries
+CONTENTS = ('bin', 'share')
+
 # Limit parallel jobs in flatpak-builder to keep memory usage predictable
 JOBS = 4
 
@@ -31,14 +38,12 @@ logger = logging.getLogger(__name__)
 
 
 def build_tree() -> Path:
-    """Build the source manifest without exporting or installing it."""
+    """Build the manifest without exporting or installing it."""
     subprocess.run(
         [
             'flatpak',
             'run',
             'org.flatpak.Builder',
-            '--system',
-            '--install-deps-from=flathub',
             '--force-clean',
             f'--jobs={JOBS}',
             str(BUILD),
@@ -47,15 +52,11 @@ def build_tree() -> Path:
         cwd=PROJECT,
         check=True,
     )
-    return BUILD / 'files' / 'upskale'
+    return BUILD / 'files'
 
 
-def normalize(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
-    """Drop build leftovers and build-specific ownership and times."""
-    # Bytecode caches and the lock file uv leaves in the prefix are build leftovers
-    parts = Path(member.name).parts
-    if '__pycache__' in parts or parts[1:] == ('.lock',):
-        return None
+def normalize(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    """Drop build-specific ownership and times."""
     member.uid = member.gid = 0
     member.uname = member.gname = ''
     member.mtime = 0
@@ -63,16 +64,21 @@ def normalize(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
 
 
 def write_archive(tree: Path, archive: Path, top: str) -> None:
-    """Pack the tree under one top-level directory, in a reproducible order."""
+    """Pack the tree's contents under one top-level directory, in a reproducible order."""
     with (
         gzip.GzipFile(archive, 'wb', compresslevel=9, mtime=0) as compressed,
         tarfile.open(fileobj=compressed, mode='w') as output,
     ):
         output.add(tree, arcname=top, recursive=False, filter=normalize)
-        for path in sorted(tree.rglob('*')):
-            output.add(
-                path, arcname=f'{top}/{path.relative_to(tree)}', recursive=False, filter=normalize
-            )
+        for part in CONTENTS:
+            root = tree / part
+            for path in [root, *sorted(root.rglob('*'))]:
+                output.add(
+                    path,
+                    arcname=f'{top}/{path.relative_to(tree)}',
+                    recursive=False,
+                    filter=normalize,
+                )
 
 
 def main() -> None:
@@ -84,11 +90,11 @@ def main() -> None:
     )
     arguments = parser.parse_args()
 
-    tree = BUILD / 'files' / 'upskale' if arguments.skip_build else build_tree()
-    if not (tree / 'lib' / 'python3.13' / 'site-packages' / 'upskale').is_dir():
+    tree = BUILD / 'files' if arguments.skip_build else build_tree()
+    if not all((tree / 'bin' / name).is_file() for name in ('upskale', 'upskale-worker')):
         parser.error(f'{tree} does not hold an Upskale build.')
 
-    version = application_version()
+    version = project_version()
     dist = PROJECT / 'dist'
     dist.mkdir(exist_ok=True)
     archive = dist / ARCHIVE
