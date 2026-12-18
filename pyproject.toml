@@ -1,5 +1,5 @@
-# The environment for the packaging scripts in scripts/. The app itself is built with
-# CMake, and CMakeLists.txt holds its version
+# The linters for the Python scripts in scripts/. The app itself is built with CMake,
+# and CMakeLists.txt holds its version
 [project]
 name = "upskale"
 version = "0"

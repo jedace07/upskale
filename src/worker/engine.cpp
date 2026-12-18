@@ -113,7 +113,7 @@ std::optional<QString> kosmicKrispDriver()
     return std::nullopt;
 }
 
-// The MoltenVK driver the macOS package bundles, which development builds go without
+// A MoltenVK driver bundled in Upskale.app/Contents/Frameworks, if there is one
 std::optional<QString> moltenVkDriver()
 {
 #ifdef Q_OS_MACOS

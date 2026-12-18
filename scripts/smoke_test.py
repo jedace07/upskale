@@ -1,7 +1,7 @@
 """Check a built Upskale: QML startup in each shell, then the worker on tiny jobs.
 
-Only the standard library is used, so this runs inside the Flatpak and beside the
-Windows and macOS packages alike.
+Only the standard library is used, so this runs inside the Flatpak and on Windows and
+macOS builds alike.
 """
 
 from __future__ import annotations
@@ -91,8 +91,8 @@ def check_startup(app: Path, shells: list[str]) -> None:
     """Load the QML in each shell without starting setup."""
     for shell in shells:
         env = {**os.environ, 'UPSKALE_STARTUP_CHECK': '1', 'QT_QUICK_BACKEND': 'software'}
-        # Linux CI has no display, while the Windows and macOS packages only ship their
-        # native platform plugin, which is worth checking anyway
+        # Linux CI has no display, while Windows and macOS builds use their native
+        # platform plugin, which is worth checking anyway
         if sys.platform == 'linux':
             env['QT_QPA_PLATFORM'] = 'offscreen'
         if shell:

@@ -17,7 +17,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(UPSKALE_VERSION_SUFFIX "")
 set(UPSKALE_VERSION ${PROJECT_VERSION}${UPSKALE_VERSION_SUFFIX})
 
-# Packages for macOS need this release of macOS or newer
+# Builds for macOS need this release of macOS or newer
 set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "Oldest macOS release to support")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
@@ -28,7 +28,7 @@ if(LINUX)
     find_package(Qt6 6.11 REQUIRED COMPONENTS DBus Widgets)
 endif()
 
-# The Breeze icons the Windows and macOS packages bundle are SVGs, which need QtSvg
+# The Breeze icons the macOS build bundles are SVGs, which need QtSvg
 if(APPLE)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Svg)
 endif()
