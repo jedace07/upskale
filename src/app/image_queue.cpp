@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QFileInfo>
+#include <QSet>
 
 using namespace Qt::StringLiterals;
 
@@ -95,5 +96,60 @@ QHash<int, QByteArray> ImageQueue::roleNames() const
         {ErrorTextRole, "errorText"_ba},
         {PreviewUrlRole, "previewUrl"_ba},
     };
+}
+
+void ImageQueue::append(const QStringList &paths)
+{
+    QSet<QString> queued;
+    for (const QueueEntry &entry : m_entries) {
+        queued.insert(entry.path);
+    }
+
+    QStringList additions;
+    for (const QString &path : paths) {
+        if (!queued.contains(path)) {
+            additions.append(path);
+            queued.insert(path);
+        }
+    }
+    if (additions.isEmpty()) {
+        return;
+    }
+
+    const int first = count();
+    beginInsertRows({}, first, first + static_cast<int>(additions.size()) - 1);
+    for (const QString &path : std::as_const(additions)) {
+        m_entries.push_back(QueueEntry{.path = path, .state = EntryState::Ready, .output = {}, .outputScale = std::nullopt, .error = {}});
+    }
+    endInsertRows();
+    Q_EMIT changed();
+}
+
+void ImageQueue::remove(int row)
+{
+    beginRemoveRows({}, row, row);
+    m_entries.erase(m_entries.begin() + row);
+    endRemoveRows();
+    Q_EMIT changed();
+}
+
+void ImageQueue::clear()
+{
+    beginResetModel();
+    m_entries.clear();
+    endResetModel();
+    Q_EMIT changed();
+}
+
+void ImageQueue::updateEntry(int row, EntryState state, const QString &output, std::optional<double> outputScale, const QString &error)
+{
+    QueueEntry &entry = m_entries.at(static_cast<std::size_t>(row));
+    entry.state = state;
+    entry.output = output;
+    entry.outputScale = outputScale;
+    entry.error = error;
+
+    const QModelIndex changedIndex = index(row);
+    Q_EMIT dataChanged(changedIndex, changedIndex);
 }
 }

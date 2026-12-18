@@ -30,6 +30,9 @@ private:
     std::vector<const void *> m_urls;
 };
 
+// Bookmark a job's images and its output folder, creating the folder, for the worker
+[[nodiscard]] std::expected<QStringList, QString> shareJobPaths(const QStringList &images, const QString &outputDir);
+
 // Resolve the bookmarks the app made for a job's images and output folder
 [[nodiscard]] std::expected<SandboxAccess, QString> resolveBookmarks(const QStringList &bookmarks);
 }

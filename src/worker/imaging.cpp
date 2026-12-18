@@ -1,6 +1,6 @@
 #include "imaging.hpp"
 
-#include "exif.hpp"
+#include "common/exif.hpp"
 #include "resample.hpp"
 
 #include <QCoreApplication>

@@ -9,10 +9,9 @@
 
 namespace Upskale
 {
-class ImageQueue;
+class Session;
 
-// The QML view model: exposes session state and actions to QML and holds no state of
-// its own once the session is ported; until then it keeps placeholder values
+// The QML view model: a thin, typed face over the session that holds no state of its own
 class AppController : public QObject
 {
     Q_OBJECT
@@ -53,7 +52,7 @@ class AppController : public QObject
     Q_PROPERTY(QString transferFormat READ transferFormat CONSTANT FINAL)
 
 public:
-    explicit AppController(QObject *parent = nullptr);
+    explicit AppController(Session *session, QObject *parent = nullptr);
 
     [[nodiscard]] QAbstractItemModel *queueModel() const;
     [[nodiscard]] int queueCount() const;
@@ -128,12 +127,6 @@ Q_SIGNALS:
     void diagnosticsChanged();
 
 private:
-    ImageQueue *m_queue;
-
-    // Placeholder preferences, which move into the session in phase 2
-    QString m_outputDirectory;
-    double m_outputScale = 4.0;
-    int m_tileSize = 128;
-    int m_padding = 16;
+    Session *m_session;
 };
 }
