@@ -17,25 +17,13 @@ Upskale is a local image upscaler and resizer built with Qt Quick, C++ and [ncnn
 
 ## Install
 
-Grab a build from [Releases](https://github.com/jedace07/upskale/releases). Packaged builds include the runtime and model.
-
-### Linux (Flatpak)
+Grab the Flatpak from [Releases](https://github.com/jedace07/upskale/releases). It includes the model.
 
 ```sh
 flatpak install ./upskale-x86_64.flatpak
 ```
 
-### Windows
-
-Run `upskale-windows-x86_64-setup.exe`.
-
-### macOS (Apple silicon, macOS 14+)
-
-Unzip `upskale-macos-arm64.zip` and move `Upskale.app` to Applications. The build is ad-hoc signed rather than notarized, so on first launch either allow it in **System Settings → Privacy & Security** or run:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Upskale.app
-```
+Upskale also builds on Windows and macOS, but there are no packages for them; [build from source](#run-from-source) with Qt 6.11 instead.
 
 ## Run from source
 
@@ -62,7 +50,7 @@ flatpak run --filesystem="$PWD" --command=python3 org.kde.Sdk//6.11 \
   scripts/smoke_test.py build/cpp/bin --shell kirigami --shell fusion --cpu
 ```
 
-The packaging scripts for Windows and macOS live in [`scripts/`](scripts/). They only use Python's standard library, and [uv](https://docs.astral.sh/uv/) provides the linters that check them:
+The Python scripts in [`scripts/`](scripts/) check builds and refresh the bundled icons. They only use Python's standard library, and [uv](https://docs.astral.sh/uv/) provides the linters that check them:
 
 ```sh
 uv run ruff check

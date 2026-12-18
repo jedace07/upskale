@@ -1,7 +1,7 @@
 # ncnn for the worker. An installed ncnn wins, such as the Flatpak's ncnn module, and
 # otherwise the pinned release is built from source with Vulkan, which needs network
-# access the first time. The Windows and macOS packages build it from source too, so
-# every platform runs the same ncnn with the same options
+# access the first time. Windows and macOS always build it from source, so every
+# platform runs the same ncnn with the same options
 
 set(UPSKALE_NCNN_VERSION 20261020)
 set(UPSKALE_NCNN_SHA256 699d9acc67489eee0993a551ca1ebc247bbf0f4e33babe1dec810e6a9a52b988)

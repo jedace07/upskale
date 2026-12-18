@@ -32,21 +32,21 @@ else()
     set(UPSKALE_BUILD_MODELDIR ${CMAKE_BINARY_DIR}/${UPSKALE_INSTALL_MODELDIR})
 endif()
 
-# Upskale's own license, and the notices of what every package bundles
+# Upskale's own license, and the notices of what every build bundles
 set(_upskale_licenses ${PROJECT_SOURCE_DIR}/packaging/licenses)
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION ${UPSKALE_INSTALL_LICENSEDIR} RENAME Upskale.txt)
 install(FILES ${_upskale_licenses}/README.md DESTINATION ${UPSKALE_INSTALL_LICENSEDIR})
 install(DIRECTORY ${_upskale_licenses}/Breeze DESTINATION ${UPSKALE_INSTALL_LICENSEDIR})
 
 # The LGPL texts cover the Breeze icons compiled into the app everywhere, and the Qt
-# libraries the Windows and macOS packages carry
+# libraries a Windows or macOS build links
 install(DIRECTORY ${_upskale_licenses}/Qt DESTINATION ${UPSKALE_INSTALL_LICENSEDIR})
 
 if(WIN32)
     install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/README.md DESTINATION .)
 
     # The C++ runtime, and the OpenMP runtime that ncnn's CPU threads use, ship beside
-    # the executables so the installer needs no Visual C++ redistributable
+    # the executables so the installed folder needs no Visual C++ redistributable
     set(CMAKE_INSTALL_OPENMP_LIBRARIES TRUE)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${UPSKALE_INSTALL_BINDIR})
     set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)

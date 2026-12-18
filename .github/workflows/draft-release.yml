@@ -31,8 +31,5 @@ jobs:
           draft: true
           prerelease: ${{ needs.build.outputs.is_prerelease == 'true' }}
           generate_release_notes: true
-          files: |
-            release/upskale-x86_64.flatpak
-            release/upskale-windows-x86_64-setup.exe
-            release/upskale-macos-arm64.zip
+          files: release/upskale-x86_64.flatpak
           fail_on_unmatched_files: true

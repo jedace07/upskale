@@ -124,8 +124,3 @@ install(TARGETS upskale
     RUNTIME DESTINATION ${UPSKALE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
-
-# The installer's shortcuts point at the icon beside the executable
-if(WIN32)
-    install(FILES ${windows_icon} DESTINATION ${UPSKALE_INSTALL_BINDIR})
-endif()

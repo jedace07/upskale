@@ -1,4 +1,4 @@
-name: Build packages
+name: Build
 
 on:
   workflow_call:
@@ -36,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
-          version="$(python3 -I scripts/project.py)"
+          version="$(cmake -P cmake/PrintVersion.cmake)"
           if [ "$RELEASE" = 'true' ] && gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::error::v$version already has a release. Bump the version in CMakeLists.txt first."
             exit 1
@@ -86,102 +86,55 @@ jobs:
           flatpak build --filesystem="$PWD" --env=XDG_CONFIG_HOME=/tmp/upskale-config
           flatpak-build python3 scripts/smoke_test.py /app/bin --shell kirigami --shell fusion --cpu
 
+  # Windows and macOS are only compiled, to keep their code building; Linux is the
+  # only platform with released binaries
   windows:
     needs: prepare
     runs-on: windows-latest
-    env:
-      UV_NO_EDITABLE: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: "3.13"
-          enable-cache: true
 
       - name: Set up MSVC and Windows SDK
         uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
           arch: x64
 
-      # Qt Image Formats adds WebP and TIFF; its bin folder on PATH lets CMake find Qt
+      # Its bin folder on PATH lets CMake find Qt. aqtinstall 3.3.0 can't read Qt 6.11's
+      # Windows repository layout, and no release since has the fix, so it comes from this
+      # commit on aqtinstall's master
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: 6.11.*
           arch: win64_msvc2022_64
-          modules: qtimageformats
           cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
 
-      - name: Install Qt Installer Framework
+      # The MSVC environment puts Visual Studio's Ninja on PATH
+      - name: Compile
         run: |
-          $binarycreator = ./scripts/install_qt_ifw.ps1 -Destination "$env:RUNNER_TEMP/qtifw"
-          "QTIFW_BINARYCREATOR=$binarycreator" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Build Windows application and installer
-        run: uv run --locked --no-dev python scripts/package_windows.py
-
-      - name: Check installed application and uninstall flow
-        run: uv run --locked --no-dev python scripts/check_windows_install.py dist/upskale-windows-x86_64-setup.exe
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-x86_64
-          path: dist/upskale-windows-x86_64-setup.exe
-          if-no-files-found: error
-          compression-level: 0
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
 
   macos:
     needs: prepare
     runs-on: macos-15
     timeout-minutes: 90
-    env:
-      UV_NO_EDITABLE: '1'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: "3.13"
-          enable-cache: true
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: 6.11.*
           arch: clang_64
-          modules: qtimageformats
           cache: true
 
-      # macOS has no Vulkan loader, so the app bundles the SDK's MoltenVK and KosmicKrisp
-      - name: Install the LunarG Vulkan SDK
-        env:
-          VULKAN_SDK_VERSION: 1.4.363.1
-          VULKAN_SDK_SHA256: a65c707cf0a32bf8c2ca6b9af1985b7af61dbadfc19b352dae51a323f3a547a6
+      - name: Compile
         run: |
-          archive="$RUNNER_TEMP/vulkansdk-macos-$VULKAN_SDK_VERSION.zip"
-          curl -fsSL "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/mac/vulkansdk-macos-$VULKAN_SDK_VERSION.zip?Human=true" -o "$archive"
-          echo "$VULKAN_SDK_SHA256  $archive" | shasum -a 256 -c -
-          unzip -q "$archive" -d "$RUNNER_TEMP/vulkansdk-installer"
-          installer="$(find "$RUNNER_TEMP/vulkansdk-installer" -maxdepth 4 -type f -path '*.app/Contents/MacOS/vulkansdk-*' | head -n 1)"
-          sudo "$installer" --root "$RUNNER_TEMP/vulkansdk" --accept-licenses --default-answer --confirm-command install
-          sdk="$RUNNER_TEMP/vulkansdk/macOS"
-          test -f "$sdk/lib/libMoltenVK.dylib"
-          test -f "$sdk/lib/libvulkan_kosmickrisp.dylib"
-          echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
-
-      - name: Package and check the sandboxed application
-        run: uv run --locked --no-dev python scripts/package_macos.py
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-arm64
-          path: dist/upskale-macos-arm64.zip
-          if-no-files-found: error
-          compression-level: 0
-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
