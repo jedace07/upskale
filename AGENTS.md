@@ -4,7 +4,7 @@
 
 ## Packaging scripts
 
-The scripts in `scripts`, run with `uv run`.
+The scripts in `scripts`, which use only Python's standard library. Lint them with `uv run ruff` and `uv run pyright`.
 
 - Prefer single quotes, but docstrings are still double quotes.
 - Strictly typed. Follow pyright and ruff rules.

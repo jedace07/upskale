@@ -12,17 +12,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from icons import windows_icon
 from project import COMPONENT, PROJECT, QML, build_release, project_version
+
+ICON = PROJECT / 'packaging' / 'windows' / 'Upskale.ico'
 
 
 def deploy_application(staging: Path) -> Path:
     """Build and install the app, then copy in the Qt it needs."""
-    icon = windows_icon(staging / 'Upskale.ico')
     payload = staging / 'app'
-    build_release(
-        PROJECT / 'build' / 'windows-release', payload, [f'-DUPSKALE_WINDOWS_ICON={icon}']
-    )
+    build_release(PROJECT / 'build' / 'windows-release', payload)
 
     # The QML is compiled in, so windeployqt scans its sources for imports. Nothing calls
     # QtSvg, but the bundled Breeze icons are SVGs that need it and its icon engine
@@ -39,9 +37,6 @@ def deploy_application(staging: Path) -> Path:
         ],
         check=True,
     )
-
-    # Shortcuts point at the icon beside the executable
-    shutil.copy2(icon, payload / 'Upskale.ico')
 
     # Run the real executables once, so a missing Qt plugin or QML import fails the build
     subprocess.run(
@@ -81,7 +76,7 @@ def _lay_out_installer(staging: Path, payload: Path) -> Path:
     shutil.move(str(payload), component / 'data' / 'app')
 
     # Shown by the installer itself, before anything is installed
-    shutil.copy2(staging / 'Upskale.ico', layout / 'config' / 'Upskale.ico')
+    shutil.copy2(ICON, layout / 'config' / 'Upskale.ico')
     shutil.copy2(PROJECT / 'LICENSE', component / 'meta' / 'LICENSE')
     shutil.copy2(
         PROJECT / 'src' / 'licenses' / 'Real-ESRGAN.txt',
