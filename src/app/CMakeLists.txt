@@ -12,12 +12,10 @@ qt_add_executable(upskale
     icons.hpp
     image_queue.cpp
     image_queue.hpp
+    preferences.cpp
+    preferences.hpp
     preview.cpp
     preview.hpp
-    session.cpp
-    session.hpp
-    settings.cpp
-    settings.hpp
     shell.cpp
     shell.hpp
     worker_host.cpp
@@ -63,7 +61,7 @@ if(APPLE)
 endif()
 
 # The Kirigami shell only loads on a Qt that has Kirigami, which only the Linux runtime has
-set(shells_dir ${UPSKALE_PYTHON_UI}/qml/shells)
+set(shells_dir ${PROJECT_SOURCE_DIR}/src/qml/shells)
 set(shell_files Fusion.qml MacOS.qml Windows.qml)
 if(LINUX)
     list(APPEND shell_files KirigamiShell.qml kde/KdeSettings.qml kde/KdeWorkspace.qml)
@@ -86,19 +84,19 @@ qt_add_qml_module(upskale
     VERSION 1.0
     NO_IMPORT_SCAN
     SOURCES
-        controller.cpp
-        controller.hpp
+        app_controller.cpp
+        app_controller.hpp
     QML_FILES ${shells}
 )
 
 # Breeze icons for systems without a freedesktop icon theme
 file(GLOB_RECURSE icon_files CONFIGURE_DEPENDS
-    ${UPSKALE_PYTHON_UI}/icons/*.svg
-    ${UPSKALE_PYTHON_UI}/icons/*/index.theme
+    ${PROJECT_SOURCE_DIR}/src/icons/*.svg
+    ${PROJECT_SOURCE_DIR}/src/icons/*/index.theme
 )
 qt_add_resources(upskale icons
     PREFIX /icons
-    BASE ${UPSKALE_PYTHON_UI}/icons
+    BASE ${PROJECT_SOURCE_DIR}/src/icons
     FILES ${icon_files}
 )
 

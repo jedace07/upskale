@@ -84,7 +84,7 @@ def _lay_out_installer(staging: Path, payload: Path) -> Path:
     shutil.copy2(staging / 'Upskale.ico', layout / 'config' / 'Upskale.ico')
     shutil.copy2(PROJECT / 'LICENSE', component / 'meta' / 'LICENSE')
     shutil.copy2(
-        PROJECT / 'src' / 'upskale' / 'licenses' / 'Real-ESRGAN.txt',
+        PROJECT / 'src' / 'licenses' / 'Real-ESRGAN.txt',
         component / 'meta' / 'Real-ESRGAN.txt',
     )
 

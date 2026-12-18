@@ -20,7 +20,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 COMPONENT = 'io.github.jedace07.Upskale'
 
 # The QML the app compiles in, which the Qt deployment tools scan for imports
-QML = PROJECT / 'src' / 'upskale' / 'ui' / 'qml'
+QML = PROJECT / 'src' / 'qml'
 
 
 def project_version() -> str:

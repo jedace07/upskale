@@ -1,5 +1,6 @@
 #include "models.hpp"
 
+#include "common/translate.hpp"
 #include "model_info.hpp"
 
 #include <QCoreApplication>
@@ -56,23 +57,24 @@ FileCheck checkFile(const QString &path, std::int64_t size, QLatin1StringView sh
 }
 }
 
-std::expected<ModelPaths, QString> bundledModel()
+std::expected<Model, QString> bundledModel()
 {
     const QDir directory(modelDirectory());
-    ModelPaths paths{
+    Model model{
         .param = directory.filePath(ModelInfo::stem + u".param"_s),
         .weights = directory.filePath(ModelInfo::stem + u".bin"_s),
+        .scale = ModelInfo::scale,
     };
 
-    const FileCheck param = checkFile(paths.param, ModelInfo::paramSize, ModelInfo::paramSha256);
-    const FileCheck weights = checkFile(paths.weights, ModelInfo::weightsSize, ModelInfo::weightsSha256);
+    const FileCheck param = checkFile(model.param, ModelInfo::paramSize, ModelInfo::paramSha256);
+    const FileCheck weights = checkFile(model.weights, ModelInfo::weightsSize, ModelInfo::weightsSha256);
 
     if (param == FileCheck::Unreadable || weights == FileCheck::Unreadable) {
-        return std::unexpected(QCoreApplication::translate("Upskale", "Could not read the bundled enhancement model."));
+        return std::unexpected(translate("Could not read the bundled enhancement model."));
     }
     if (param != FileCheck::Valid || weights != FileCheck::Valid) {
-        return std::unexpected(QCoreApplication::translate("Upskale", "The bundled enhancement model is damaged. Reinstall Upskale."));
+        return std::unexpected(translate("The bundled enhancement model is damaged. Reinstall Upskale."));
     }
-    return paths;
+    return model;
 }
 }

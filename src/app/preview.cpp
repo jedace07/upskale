@@ -1,12 +1,14 @@
 #include "preview.hpp"
 
 #include "common/exif.hpp"
-#include "image_queue.hpp"
 
+#include <QByteArray>
 #include <QImageReader>
 #include <QLoggingCategory>
 
 #include <algorithm>
+
+using namespace Qt::StringLiterals;
 
 namespace Upskale
 {
@@ -20,13 +22,6 @@ constexpr int maxPreviewEdge = 2048;
 // A typical photo shape, used while the real geometry is unknown
 constexpr double fallbackAspect = 1.5;
 
-// How the image is turned upright, whether Qt applies it or the container code does
-QImageIOHandler::Transformations orientationOf(const QImageReader &reader, const QString &path)
-{
-    const QImageIOHandler::Transformations native = reader.transformation();
-    return native != QImageIOHandler::TransformationNone ? native : containerOrientation(path, reader.format());
-}
-
 // Decode an upright thumbnail no larger than the requested size
 QImage loadThumbnail(const QString &path, QSize requested)
 {
@@ -34,17 +29,14 @@ QImage loadThumbnail(const QString &path, QSize requested)
     reader.setAutoTransform(true);
 
     // Qt applies its own orientation after decoding; the container's is applied below
-    const QImageIOHandler::Transformations native = reader.transformation();
-    const QImageIOHandler::Transformations container =
-        native == QImageIOHandler::TransformationNone ? containerOrientation(path, reader.format()) : QImageIOHandler::TransformationNone;
-    const bool transposed = (native | container).testFlag(QImageIOHandler::TransformationRotate90);
+    const Orientation upright = orientation(reader);
 
     // Scaling happens before rotating, so sideways images get the box turned too
     const auto edge = [](int length) {
         return length > 0 ? std::min(maxPreviewEdge, length) : maxPreviewEdge;
     };
     QSize box(edge(requested.width()), edge(requested.height()));
-    if (transposed) {
+    if (upright.transposed()) {
         box.transpose();
     }
     if (const QSize size = reader.size(); size.isValid() && (size.width() > box.width() || size.height() > box.height())) {
@@ -56,8 +48,24 @@ QImage loadThumbnail(const QString &path, QSize requested)
         qCWarning(lcPreview).noquote() << "Could not load image preview:" << path << '-' << reader.errorString();
         return {};
     }
-    return container == QImageIOHandler::TransformationNone ? image : applyOrientation(image, container);
+    return upright.container == QImageIOHandler::TransformationNone ? image : applyOrientation(image, upright.container);
 }
+}
+
+QUrl previewUrl(const QString &path)
+{
+    if (path.isEmpty()) {
+        return {};
+    }
+
+    // Base64 keeps slashes, spaces and non-ASCII names intact inside the URL
+    const QByteArray token = path.toUtf8().toBase64(QByteArray::Base64UrlEncoding);
+    return QUrl(u"image://"_s + previewProvider + u'/' + QString::fromLatin1(token));
+}
+
+QString previewPath(QStringView token)
+{
+    return QString::fromUtf8(QByteArray::fromBase64(token.toLatin1(), QByteArray::Base64UrlEncoding));
 }
 
 double imageAspect(const QString &path)
@@ -69,8 +77,7 @@ double imageAspect(const QString &path)
         return fallbackAspect;
     }
 
-    const bool transposed = orientationOf(reader, path).testFlag(QImageIOHandler::TransformationRotate90);
-    return transposed ? static_cast<double>(size.height()) / size.width() : static_cast<double>(size.width()) / size.height();
+    return orientation(reader).transposed() ? static_cast<double>(size.height()) / size.width() : static_cast<double>(size.width()) / size.height();
 }
 
 PreviewProvider::PreviewProvider()

@@ -1,6 +1,7 @@
 #include "common/macos_sandbox.hpp"
 
-#include <QCoreApplication>
+#include "common/translate.hpp"
+
 #include <QtEnvironmentVariables>
 
 #ifdef Q_OS_MACOS
@@ -21,23 +22,18 @@ namespace Upskale
 #ifdef Q_OS_MACOS
 namespace
 {
-QString text(const char *source)
-{
-    return QCoreApplication::translate("Upskale", source);
-}
-
 // Serialize a bookmark with implicit scope from a path the app can already reach
 std::expected<QString, QString> bookmarkFor(const QString &path, bool directory)
 {
     const QByteArray encoded = QFile::encodeName(path);
     const CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8 *>(encoded.constData()), encoded.size(), directory);
     if (url == nullptr) {
-        return std::unexpected(text("Could not create a file URL for %1").arg(path));
+        return std::unexpected(translate("Could not create a file URL for %1").arg(path));
     }
     const CFDataRef data = CFURLCreateBookmarkData(nullptr, url, 0, nullptr, nullptr, nullptr);
     CFRelease(url);
     if (data == nullptr) {
-        return std::unexpected(text("Could not share access to %1. Choose it again in the file picker.").arg(path));
+        return std::unexpected(translate("Could not share access to %1. Choose it again in the file picker.").arg(path));
     }
     const QByteArray bytes(reinterpret_cast<const char *>(CFDataGetBytePtr(data)), CFDataGetLength(data));
     CFRelease(data);
@@ -46,12 +42,25 @@ std::expected<QString, QString> bookmarkFor(const QString &path, bool directory)
 }
 #endif
 
+bool usesMacosSandbox()
+{
+#ifdef Q_OS_MACOS
+    // macOS sets this in every sandboxed process, and development builds run without one
+    return qEnvironmentVariableIsSet("APP_SANDBOX_CONTAINER_ID");
+#else
+    return false;
+#endif
+}
+
 std::expected<QStringList, QString> shareJobPaths(const QStringList &images, const QString &outputDir)
 {
     QStringList bookmarks;
+    if (!usesMacosSandbox()) {
+        return bookmarks;
+    }
 #ifdef Q_OS_MACOS
     if (!QDir().mkpath(outputDir)) {
-        return std::unexpected(text("Could not create the output folder %1.").arg(outputDir));
+        return std::unexpected(translate("Could not create the output folder %1.").arg(outputDir));
     }
     for (const QString &image : images) {
         auto bookmark = bookmarkFor(image, false);
@@ -84,7 +93,7 @@ std::expected<void, QString> checkSandboxWriteDenied()
     const int descriptor = ::open(QFile::encodeName(fixture).constData(), O_RDWR);
     if (descriptor >= 0) {
         ::close(descriptor);
-        return std::unexpected(text("App Sandbox allowed opening an unselected file for writing."));
+        return std::unexpected(translate("App Sandbox allowed opening an unselected file for writing."));
     }
     if (errno != EACCES && errno != EPERM) {
         return std::unexpected(QString::fromLocal8Bit(std::strerror(errno)));
@@ -106,6 +115,9 @@ SandboxAccess::~SandboxAccess()
 std::expected<SandboxAccess, QString> resolveBookmarks(const QStringList &bookmarks)
 {
     SandboxAccess access;
+    if (!usesMacosSandbox()) {
+        return access;
+    }
 #ifdef Q_OS_MACOS
     constexpr CFURLBookmarkResolutionOptions options = kCFURLBookmarkResolutionWithoutUIMask | kCFURLBookmarkResolutionWithoutMountingMask;
 
@@ -113,7 +125,7 @@ std::expected<SandboxAccess, QString> resolveBookmarks(const QStringList &bookma
         const QByteArray bytes = QByteArray::fromHex(bookmark.toLatin1());
         const CFDataRef data = CFDataCreate(nullptr, reinterpret_cast<const UInt8 *>(bytes.constData()), bytes.size());
         if (data == nullptr) {
-            return std::unexpected(text("Could not read a file access bookmark."));
+            return std::unexpected(translate("Could not read a file access bookmark."));
         }
 
         Boolean stale = false;
@@ -123,7 +135,7 @@ std::expected<SandboxAccess, QString> resolveBookmarks(const QStringList &bookma
             access.m_urls.push_back(url);
         }
         if (url == nullptr || stale) {
-            return std::unexpected(text("File access expired. Reselect the images and output folder."));
+            return std::unexpected(translate("File access expired. Reselect the images and output folder."));
         }
     }
 #else

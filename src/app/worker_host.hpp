@@ -6,9 +6,10 @@
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
-#include <QTimer>
+#include <QString>
 
 #include <optional>
+#include <variant>
 
 namespace Upskale
 {
@@ -19,19 +20,45 @@ enum class WorkerMode {
     CheckBundle,
 };
 
+// How a worker run ended
+namespace WorkerExits
+{
+// The worker exited by itself; a batch with failed images exits with 1
+struct Exited {
+    int code = 0;
+};
+
+// The executable could not be started
+struct FailedToStart {
+    QString error;
+};
+
+// stop() killed it because the user cancelled or the app is closing
+struct Cancelled { };
+
+// Native code crashed, which usually means the GPU driver
+struct Crashed { };
+
+// stop() killed it because it stopped responding
+struct TimedOut { };
+}
+
+using WorkerExit = std::variant<WorkerExits::Exited, WorkerExits::FailedToStart, WorkerExits::Cancelled, WorkerExits::Crashed, WorkerExits::TimedOut>;
+
 // Runs the inference worker as a child process and relays its typed events, so native
-// inference never runs in the interface's process. finished() carries the exit code,
-// whether the run was cancelled, and whether native code crashed or hung, which
-// usually means the GPU driver
+// inference never runs in the interface's process
 class WorkerHost : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit WorkerHost(QObject *parent = nullptr);
+    // Why stop() killed the worker, which finished() reports
+    enum class StopReason {
+        Cancelled,
+        TimedOut,
+    };
 
-    // The mode of the current run, or of the last one once it has finished
-    [[nodiscard]] std::optional<WorkerMode> mode() const;
+    explicit WorkerHost(QObject *parent = nullptr);
 
     // Whether a worker process is currently owned by this host
     [[nodiscard]] bool running() const;
@@ -40,7 +67,7 @@ public:
     void start(WorkerMode mode, const std::optional<UpscaleRequest> &request = std::nullopt);
 
     // Kill the worker, including a native GPU call that blocks
-    void cancel();
+    void stop(StopReason reason);
 
     // Reap the worker before the window closes
     void shutdown();
@@ -48,24 +75,19 @@ public:
 Q_SIGNALS:
     void received(const Upskale::WorkerEvent &event);
     void diagnostic(const QString &text);
-    void finished(int code, bool cancelled, bool crashed);
+
+    // Emitted once per start(), after the last event, when running() is false again
+    void finished(const Upskale::WorkerExit &exit);
 
 private:
     void readStdout();
     void readStderr();
-    void timeout();
     void handleError(QProcess::ProcessError error);
     void handleFinished(int code, QProcess::ExitStatus status);
-    void finish(int code);
+    void finish(const WorkerExit &exit);
 
     QPointer<QProcess> m_process;
-    std::optional<WorkerMode> m_mode;
     QByteArray m_buffer;
-    bool m_cancelled = false;
-    bool m_timedOut = false;
-    bool m_crashed = false;
-
-    // Only GPU probes are timed, since a batch may rightly run for hours
-    QTimer m_probeTimeout;
+    std::optional<StopReason> m_stopReason;
 };
 }

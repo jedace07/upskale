@@ -71,7 +71,6 @@ modules:
           - .venv
           - .flatpak-builder
           - .ruff_cache
-          - Upskale
           - build
           - dist
           - flatpak-build

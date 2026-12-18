@@ -1,6 +1,6 @@
-# The shared views as the Upskale.Views QML module, read in place from the Python package
+# The shared views as the Upskale.Views QML module
 
-set(views_dir ${UPSKALE_PYTHON_UI}/qml/Upskale/Views)
+set(views_dir ${PROJECT_SOURCE_DIR}/src/qml/Upskale/Views)
 set(view_files
     AdvancedSettings.qml
     AppActions.qml

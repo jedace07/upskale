@@ -15,8 +15,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 PROJECT = Path(__file__).resolve().parents[1]
-DESTINATION = PROJECT / 'src' / 'upskale' / 'ui' / 'icons'
-LICENSES = PROJECT / 'packaging' / 'windows' / 'licenses' / 'Breeze'
+DESTINATION = PROJECT / 'src' / 'icons'
+LICENSES = PROJECT / 'packaging' / 'licenses' / 'Breeze'
 
 # Every icon.name the QML uses by Breeze context, all monochrome
 ICONS = {

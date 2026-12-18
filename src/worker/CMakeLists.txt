@@ -6,10 +6,14 @@ qt_add_executable(upskale-worker
     main.cpp
     engine.cpp
     engine.hpp
+    enhancer.cpp
+    enhancer.hpp
     imaging.cpp
     imaging.hpp
     models.cpp
     models.hpp
+    output.cpp
+    output.hpp
     resample.cpp
     resample.hpp
 )
