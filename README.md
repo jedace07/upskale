@@ -25,16 +25,16 @@ flatpak install ./upskale-x86_64.flatpak
 
 ## Run from source
 
-Upskale builds with CMake against Qt 6.11 and Kirigami on Linux. The first configure downloads ncnn and the 2.4 MB model.
+Upskale builds with CMake against Qt 6.12 and Kirigami on Linux. The first configure downloads ncnn and the 2.4 MB model.
 
 The simplest way to get the right Qt and Kirigami is the KDE SDK:
 
 ```sh
-flatpak install org.kde.Sdk//6.11
-flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c \
+flatpak install org.kde.Sdk//6.12
+flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.12 -c \
   "cmake -S . -B build/cpp -G Ninja && cmake --build build/cpp"
 flatpak run --socket=wayland --socket=fallback-x11 --device=dri --filesystem="$PWD" \
-  --command=build/cpp/bin/upskale org.kde.Sdk//6.11
+  --command=build/cpp/bin/upskale org.kde.Sdk//6.12
 ```
 
 ## Development
@@ -44,7 +44,7 @@ The C++ code follows `.clang-format` and `.clang-tidy`. Pass `-DUPSKALE_WERROR=O
 Run the unit and smoke tests through CTest:
 
 ```sh
-flatpak run --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c \
+flatpak run --filesystem="$PWD" --command=sh org.kde.Sdk//6.12 -c \
   "ctest --test-dir build/cpp --output-on-failure"
 ```
 

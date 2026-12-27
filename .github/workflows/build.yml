@@ -48,17 +48,28 @@ jobs:
   test:
     needs: prepare
     runs-on: ubuntu-latest
+    # Switch back to kde-6.12 once flathub-infra publishes that container tag
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      # Updating or installing runtimes into the container overlay can fail with EXDEV
+      - name: Move the Flatpak installation off the container overlay
+        run: |
+          mkdir -p "$RUNNER_TEMP/flatpak"
+          cp -a /var/lib/flatpak/. "$RUNNER_TEMP/flatpak/"
+          echo "FLATPAK_SYSTEM_DIR=$RUNNER_TEMP/flatpak" >> "$GITHUB_ENV"
+
+      - name: Install the KDE 6.12 SDK
+        run: flatpak install --noninteractive flathub org.kde.Sdk//6.12
+
       - name: Build and run CTest inside the KDE SDK
         run: >-
-          flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c
+          flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.12 -c
           "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUPSKALE_WERROR=ON
           && cmake --build build
           && ctest --test-dir build --output-on-failure"
@@ -66,8 +77,9 @@ jobs:
   flatpak:
     needs: prepare
     runs-on: ubuntu-latest
+    # Switch back to kde-6.12 once flathub-infra publishes that container tag
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
     steps:
       - uses: actions/checkout@v7

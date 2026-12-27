@@ -21,9 +21,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(UPSKALE_VERSION_SUFFIX "")
 set(UPSKALE_VERSION ${PROJECT_VERSION}${UPSKALE_VERSION_SUFFIX})
 
-find_package(Qt6 6.11 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets)
 
-qt_standard_project_setup(REQUIRES 6.11)
+qt_standard_project_setup(REQUIRES 6.12)
 
 # Lay QML modules out by URI in the build tree, where qmllint and qmlls find them
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)

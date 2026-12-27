@@ -2,10 +2,13 @@
 # release a binary was built against. The app runs on the KDE runtime's Qt, so a
 # private symbol breaks the installed app on every runtime patch update
 
-# QML compiled ahead of time to C++ calls a few of Qt's private functions, so a QML
-# module is compiled to bytecode only and its code stays on the public ABI
+# QML compiled ahead of time to C++ and Qt 6.12's AOT lookup validation call Qt's
+# private functions, so a QML module is compiled to bytecode without AOT validation
+# and stays on the public ABI
 function(upskale_public_qml target)
-    set_target_properties(${target} PROPERTIES QT_QMLCACHEGEN_ARGUMENTS --only-bytecode)
+    set_target_properties(${target} PROPERTIES
+        QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode;--no-aot-validation"
+    )
 endfunction()
 
 function(upskale_check_public_qt_abi target)

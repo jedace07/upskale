@@ -1,6 +1,6 @@
 # Unit and smoke tests run through CTest
 
-find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
 
 qt_add_executable(upskale_common_test common_test.cpp)
 target_link_libraries(upskale_common_test PRIVATE
