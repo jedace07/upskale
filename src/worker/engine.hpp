@@ -36,9 +36,8 @@ struct Backend {
 class GpuInstance
 {
 public:
-    // Create the instance through a Vulkan driver library, or through the system's
-    // Vulkan loader when no driver is given
-    [[nodiscard]] static std::optional<GpuInstance> create(const std::optional<QString> &driver);
+    // Create the instance through the system's Vulkan loader
+    [[nodiscard]] static std::optional<GpuInstance> create();
 
     GpuInstance(const GpuInstance &) = delete;
     GpuInstance &operator=(const GpuInstance &) = delete;

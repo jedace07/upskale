@@ -17,7 +17,6 @@ enum class WorkerMode {
     Prepare,
     PrepareCpu,
     Job,
-    CheckBundle,
 };
 
 // How a worker run ended
@@ -63,7 +62,7 @@ public:
     // Whether a worker process is currently owned by this host
     [[nodiscard]] bool running() const;
 
-    // Start a setup, a bundle check, or a job that the worker reads from stdin
+    // Start a setup run or a job that the worker reads from stdin
     void start(WorkerMode mode, const std::optional<UpscaleRequest> &request = std::nullopt);
 
     // Kill the worker, including a native GPU call that blocks

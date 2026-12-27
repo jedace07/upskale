@@ -2,7 +2,6 @@
 // device details to stderr and a faulty GPU driver can crash native code, so keeping
 // it out of the app's process keeps the interface responsive and cancelling immediate
 
-#include "common/macos_sandbox.hpp"
 #include "common/protocol.hpp"
 #include "common/translate.hpp"
 #include "engine.hpp"
@@ -16,11 +15,6 @@
 #include <QFile>
 #include <QImageReader>
 #include <QLoggingCategory>
-
-#ifdef Q_OS_WIN
-#include <fcntl.h>
-#include <io.h>
-#endif
 
 #include <cstdio>
 #include <exception>
@@ -171,32 +165,15 @@ int run(const QStringList &arguments)
         return 0;
     }
 
-    // The packaged macOS app checks that its signed worker starts inside the sandbox
-    if (mode == "--check-bundle"_L1 && usesMacosSandbox()) {
-        if (const auto denied = checkSandboxWriteDenied(); !denied) {
-            return fail(denied.error());
-        }
-        if (const auto model = bundledModel(); !model) {
-            return fail(model.error());
-        }
-        send(Events::ModelReady{});
-        return 0;
-    }
-
     if (mode == "--job"_L1) {
         const auto request = readRequest();
         if (!request) {
             return fail(request.error());
         }
-        // A sandboxed worker can only reach the files while it holds the access
-        const auto access = resolveBookmarks(request->sandboxBookmarks);
-        if (!access) {
-            return fail(access.error());
-        }
         return runBatch(*request);
     }
 
-    return fail(translate("Expected --prepare, --prepare-cpu, --check-bundle, or --job with the request JSON on stdin."));
+    return fail(translate("Expected --prepare, --prepare-cpu, or --job with the request JSON on stdin."));
 }
 }
 
@@ -204,11 +181,6 @@ int main(int argc, char *argv[])
 {
     // Logs go to stderr even without a console, so the app can show them as diagnostics
     qputenv("QT_FORCE_STDERR_LOGGING", "1");
-
-#ifdef Q_OS_WIN
-    // Events end in \n, which text mode would turn into \r\n
-    _setmode(_fileno(stdout), _O_BINARY);
-#endif
 
     const QCoreApplication app(argc, argv);
     QImageReader::setAllocationLimit(allocationLimitMiB);

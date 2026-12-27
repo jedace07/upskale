@@ -14,7 +14,7 @@ public:
     // Load from the store the organization and application names point at
     Preferences();
 
-    // The output folder as typed, or the fixed folder inside the macOS App Sandbox
+    // The output folder as typed or chosen in the folder picker
     [[nodiscard]] QString outputDirectory() const;
     bool setOutputDirectory(const QString &directory);
 

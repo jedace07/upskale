@@ -61,6 +61,8 @@ modules:
     builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_TESTING=OFF
+      - -DUPSKALE_WERROR=ON
       # The build has no network, so the model comes from the sources below
       - -DUPSKALE_MODEL_SOURCE_DIR=/run/build/upskale/models
     sources:
@@ -68,11 +70,8 @@ modules:
         path: ..
         skip:
           - .git
-          - .venv
           - .flatpak-builder
-          - .ruff_cache
           - build
-          - dist
           - flatpak-build
           - flatpak-repo
           - '*.flatpak'

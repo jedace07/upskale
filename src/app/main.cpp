@@ -1,111 +1,48 @@
 #include "app_controller.hpp"
-#include "common/macos_sandbox.hpp"
-#include "dialogs.hpp"
-#include "icons.hpp"
 #include "preview.hpp"
-#include "shell.hpp"
 #include "version.hpp"
-#include "worker_host.hpp"
 
-#include <QFont>
-#include <QGuiApplication>
+#include <QApplication>
+#include <QIcon>
 #include <QImageReader>
-#include <QLoggingCategory>
 #include <QQmlApplicationEngine>
-#include <QQmlExtensionPlugin>
+#include <QQuickStyle>
+#include <QStyleHints>
 #include <QTimer>
 #include <QUrl>
 #include <QWindow>
 
-#include <algorithm>
-#include <chrono>
-
 using namespace Qt::StringLiterals;
-
-Q_IMPORT_QML_PLUGIN(UpskaleViewsPlugin)
-
-using namespace std::chrono_literals;
 
 namespace
 {
-Q_LOGGING_CATEGORY(lcApp, "upskale.app")
-
-// Some desktops default to fonts too small for the dense queue layout
-constexpr double minFontSize = 12.0;
-
 // Previews decode whole images, so allow as much as the worker does, in MiB
 constexpr int allocationLimitMiB = 1024;
 
-// How long the packaged worker may take to start and verify its model
-constexpr auto bundleCheckTimeout = 30s;
-
-// Start the signed worker and check its bundled model without probing a GPU
-int checkPackagedWorker()
+// Fall back to the Breeze icon theme from the KDE runtime on non-KDE desktops
+void updateFallbackIconTheme(Qt::ColorScheme scheme)
 {
-    Upskale::WorkerHost worker;
-    if (const auto denied = Upskale::checkSandboxWriteDenied(); !denied) {
-        qCCritical(lcApp).noquote() << denied.error();
-        return 1;
-    }
-
-    bool ready = false;
-    QObject::connect(&worker, &Upskale::WorkerHost::received, &worker, [&ready](const Upskale::WorkerEvent &event) {
-        if (std::holds_alternative<Upskale::Events::ModelReady>(event)) {
-            ready = true;
-        } else if (const auto *error = std::get_if<Upskale::Events::Error>(&event)) {
-            qCCritical(lcApp).noquote() << error->message;
-        }
-    });
-    QObject::connect(&worker, &Upskale::WorkerHost::diagnostic, &worker, [](const QString &text) {
-        qCCritical(lcApp).noquote() << text;
-    });
-    QObject::connect(&worker, &Upskale::WorkerHost::finished, &worker, [&ready](const Upskale::WorkerExit &exit) {
-        if (const auto *failed = std::get_if<Upskale::WorkerExits::FailedToStart>(&exit)) {
-            qCCritical(lcApp).noquote() << failed->error;
-        } else if (std::holds_alternative<Upskale::WorkerExits::Crashed>(exit)) {
-            qCCritical(lcApp) << "The worker crashed";
-        }
-        const auto *exited = std::get_if<Upskale::WorkerExits::Exited>(&exit);
-        QCoreApplication::exit(ready && exited != nullptr && exited->code == 0 ? 0 : 1);
-    });
-
-    QTimer::singleShot(0, &worker, [&worker] {
-        worker.start(Upskale::WorkerMode::CheckBundle);
-    });
-    QTimer::singleShot(bundleCheckTimeout, &worker, [] {
-        QCoreApplication::exit(1);
-    });
-    const int result = QCoreApplication::exec();
-    worker.shutdown();
-    return result;
+    QIcon::setFallbackThemeName(scheme == Qt::ColorScheme::Dark ? u"breeze-dark"_s : u"breeze"_s);
 }
 }
 
 int main(int argc, char *argv[])
 {
-    // The sandboxed app runs QML without the JIT
-    if (Upskale::usesMacosSandbox()) {
-        qputenv("QV4_FORCE_INTERPRETER", "1");
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+        QQuickStyle::setStyle(u"org.kde.desktop"_s);
     }
 
-    // The portal theme and the style must be configured before the application exists
-    Upskale::configureFilePortal();
-    Upskale::configureStyle();
-    const Upskale::Shell shell = Upskale::chooseShell();
+    // KDE's desktop style renders through QStyle, which requires a QApplication
+    QApplication app(argc, argv);
+    QApplication::setOrganizationName(u"Upskale"_s);
+    QApplication::setApplicationName(u"Upskale"_s);
+    QApplication::setApplicationDisplayName(u"Upskale"_s);
+    QApplication::setApplicationVersion(Upskale::applicationVersion);
 
-    const auto app = Upskale::createApplication(argc, argv);
-    QGuiApplication::setOrganizationName(u"Upskale"_s);
-    QGuiApplication::setApplicationName(u"Upskale"_s);
-    QGuiApplication::setApplicationDisplayName(u"Upskale"_s);
-    QGuiApplication::setApplicationVersion(Upskale::applicationVersion);
+    const QStyleHints *hints = QGuiApplication::styleHints();
+    updateFallbackIconTheme(hints->colorScheme());
+    QObject::connect(hints, &QStyleHints::colorSchemeChanged, &app, &updateFallbackIconTheme);
 
-    // Native styles keep their platform typography; Fusion gets a readable floor on Linux
-    if (Upskale::usesFusionStyle()) {
-        QFont font = QGuiApplication::font();
-        font.setPointSizeF(std::max(minFontSize, font.pointSizeF()));
-        QGuiApplication::setFont(font);
-    }
-    Upskale::configureIcons();
     QImageReader::setAllocationLimit(allocationLimitMiB);
 
     // Declared before the engine, so QML never outlives its view model
@@ -115,7 +52,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.addImageProvider(Upskale::previewProvider, new Upskale::PreviewProvider);
     engine.setInitialProperties({{u"controller"_s, QVariant::fromValue(&controller)}});
-    engine.load(QUrl(u"qrc:/qt/qml/Upskale/shells/"_s + Upskale::shellFileName(shell)));
+    engine.load(QUrl(u"qrc:/qt/qml/Upskale/Main.qml"_s));
 
     // No root object means the QML failed to load, and the errors are already logged
     if (engine.rootObjects().isEmpty()) {
@@ -123,7 +60,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // Packaging checks that QML loads without starting model setup
+    // Smoke tests verify that QML loads without starting model setup
     if (qEnvironmentVariable("UPSKALE_STARTUP_CHECK") == "1"_L1) {
         QGuiApplication::setQuitOnLastWindowClosed(false);
         for (QObject *root : engine.rootObjects()) {
@@ -131,11 +68,11 @@ int main(int argc, char *argv[])
                 window->close();
             }
         }
-        return Upskale::usesMacosSandbox() ? checkPackagedWorker() : 0;
+        return 0;
     }
 
     // Start setup once the event loop runs, so the window appears first
     QTimer::singleShot(0, &controller, &Upskale::AppController::prepare);
-    QObject::connect(app.get(), &QCoreApplication::aboutToQuit, &controller, &Upskale::AppController::shutdown);
-    return QGuiApplication::exec();
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &Upskale::AppController::shutdown);
+    return QApplication::exec();
 }

@@ -1,6 +1,5 @@
 #include "app_controller.hpp"
 
-#include "common/macos_sandbox.hpp"
 #include "file_transfer.hpp"
 #include "preview.hpp"
 
@@ -216,11 +215,6 @@ void AppController::setOutputDirectory(const QString &directory)
     }
 }
 
-bool AppController::outputFolderOnly() const
-{
-    return usesMacosSandbox();
-}
-
 double AppController::outputScale() const
 {
     return m_preferences.outputScale();
@@ -402,14 +396,6 @@ void AppController::startJob(const std::vector<int> &rows)
     request.tileSize = m_preferences.tileSize();
     request.padding = m_preferences.padding();
     request.allowGpu = m_engine && m_engine->gpu;
-
-    // Sharing the files with a sandboxed worker can still fail here
-    auto bookmarks = shareJobPaths(request.images, request.outputDir);
-    if (!bookmarks) {
-        reportError(bookmarks.error());
-        return;
-    }
-    request.sandboxBookmarks = std::move(*bookmarks);
 
     m_hasError = false;
     for (const int row : rows) {

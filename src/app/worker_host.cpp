@@ -21,8 +21,6 @@ QString modeArgument(WorkerMode mode)
         return u"--prepare-cpu"_s;
     case WorkerMode::Job:
         return u"--job"_s;
-    case WorkerMode::CheckBundle:
-        return u"--check-bundle"_s;
     }
     Q_UNREACHABLE_RETURN(QString());
 }
@@ -33,12 +31,7 @@ QString workerExecutable()
     if (const QString override = qEnvironmentVariable("UPSKALE_WORKER"); !override.isEmpty()) {
         return override;
     }
-#ifdef Q_OS_WIN
-    constexpr auto name = "upskale-worker.exe"_L1;
-#else
-    constexpr auto name = "upskale-worker"_L1;
-#endif
-    return QDir(QCoreApplication::applicationDirPath()).filePath(name);
+    return QDir(QCoreApplication::applicationDirPath()).filePath(u"upskale-worker"_s);
 }
 }
 

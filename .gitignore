@@ -1,11 +1,5 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
+# CMake build output
 build/
-dist/
-
-# Virtual environments
-.venv
 
 # Flatpak build output
 .flatpak-builder/

@@ -2,10 +2,14 @@ cmake_minimum_required(VERSION 3.28)
 
 project(Upskale
     VERSION 0.1.0
-    DESCRIPTION "A Qt Quick image upscaler powered by ncnn"
+    DESCRIPTION "A Kirigami image upscaler powered by ncnn"
     HOMEPAGE_URL "https://github.com/jedace07/upskale"
     LANGUAGES CXX
 )
+
+if(NOT LINUX)
+    message(FATAL_ERROR "Upskale targets Linux")
+endif()
 
 # Upskale's own targets ask for C++23 through upskale_options, so dependencies built
 # from source, such as ncnn, keep the standard they were written for
@@ -17,21 +21,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(UPSKALE_VERSION_SUFFIX "")
 set(UPSKALE_VERSION ${PROJECT_VERSION}${UPSKALE_VERSION_SUFFIX})
 
-# Builds for macOS need this release of macOS or newer
-set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "Oldest macOS release to support")
-
-find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
-
-# Only KDE's desktop style needs QtWidgets and only the file transfer portal needs
-# QtDBus, so the Windows and macOS builds never link them
-if(LINUX)
-    find_package(Qt6 6.11 REQUIRED COMPONENTS DBus Widgets)
-endif()
-
-# The Breeze icons the macOS build bundles are SVGs, which need QtSvg
-if(APPLE)
-    find_package(Qt6 6.11 REQUIRED COMPONENTS Svg)
-endif()
+find_package(Qt6 6.11 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets)
 
 qt_standard_project_setup(REQUIRES 6.11)
 
@@ -46,6 +36,10 @@ include(Ncnn)
 include(Model)
 
 add_subdirectory(src/common)
-add_subdirectory(src/views)
 add_subdirectory(src/worker)
 add_subdirectory(src/app)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

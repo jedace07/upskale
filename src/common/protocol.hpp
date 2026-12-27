@@ -34,7 +34,6 @@ struct UpscaleRequest {
     int padding = 16;
     bool allowGpu = true;
     QUuid jobId = QUuid::createUuid();
-    QStringList sandboxBookmarks;
 
     // The single scratch output owned by this batch
     [[nodiscard]] QString stagingPath() const;

@@ -29,13 +29,7 @@ QString modelDirectory()
     }
 
     const QDir executable(QCoreApplication::applicationDirPath());
-#ifdef Q_OS_MACOS
-    return executable.filePath(u"../Resources/models"_s);
-#elifdef Q_OS_WIN
-    return executable.filePath(u"models"_s);
-#else
     return executable.filePath(u"../share/upskale/models"_s);
-#endif
 }
 
 // Check a file's size, which is free and catches most damage, then its digest

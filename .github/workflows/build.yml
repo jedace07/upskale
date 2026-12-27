@@ -45,6 +45,24 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
 
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build and run CTest inside the KDE SDK
+        run: >-
+          flatpak run --share=network --filesystem="$PWD" --command=sh org.kde.Sdk//6.11 -c
+          "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUPSKALE_WERROR=ON
+          && cmake --build build
+          && ctest --test-dir build --output-on-failure"
+
   flatpak:
     needs: prepare
     runs-on: ubuntu-latest
@@ -56,13 +74,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # Updating the runtimes baked into the image renames files across overlay layers,
-      # which fails with "Invalid cross-device link" on some runners
       - name: Lint the manifest and MetaInfo with Flathub's linter
         run: |
           flatpak-builder-lint --exceptions manifest flatpak/io.github.jedace07.Upskale.yaml
           flatpak-builder-lint --exceptions appstream flatpak/io.github.jedace07.Upskale.metainfo.xml
 
+      # Updating the runtimes baked into the image renames files across overlay layers,
+      # which fails with "Invalid cross-device link" on some runners
       - name: Move the Flatpak installation off the container overlay
         run: |
           mkdir -p "$RUNNER_TEMP/flatpak"
@@ -79,9 +97,16 @@ jobs:
           repo-dir: flatpak-repo
           artifact-name: flatpak-x86_64
 
-      # Runs on the KDE Platform the app ships with, whose Python is enough for the test
-      # flatpak-builder --run would use the SDK, and inverts the command's exit status
-      - name: Smoke test the build
-        run: >-
-          flatpak build --filesystem="$PWD" --env=XDG_CONFIG_HOME=/tmp/upskale-config
-          flatpak-build python3 scripts/smoke_test.py /app/bin --shell kirigami --shell fusion --cpu
+      # Runs on the KDE Platform the app ships with, checking QML loading and the bundled model
+      - name: Smoke test the Flatpak
+        run: |
+          flatpak build \
+            --env=XDG_CONFIG_HOME=/tmp/upskale-config \
+            --env=UPSKALE_STARTUP_CHECK=1 \
+            --env=QT_QPA_PLATFORM=offscreen \
+            --env=QT_QUICK_BACKEND=software \
+            flatpak-build /app/bin/upskale
+          output="$(flatpak build flatpak-build /app/bin/upskale-worker --prepare-cpu)"
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -q '"event":"model_ready"'
+          printf '%s\n' "$output" | grep -q '"event":"runtime_ready".*"gpu":false'

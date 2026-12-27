@@ -387,7 +387,6 @@ QByteArray encodeRequest(const UpscaleRequest &request)
         {u"padding"_s, request.padding},
         {u"allow_gpu"_s, request.allowGpu},
         {u"job_id"_s, request.jobId.toString(QUuid::WithoutBraces)},
-        {u"sandbox_bookmarks"_s, QJsonArray::fromStringList(request.sandboxBookmarks)},
     };
     return QJsonDocument(object).toJson(QJsonDocument::Compact);
 }
@@ -407,7 +406,6 @@ std::expected<UpscaleRequest, QString> decodeRequest(const QByteArray &json)
     request.tileSize = reader.integer("tile_size"_L1, request.tileSize);
     request.padding = reader.integer("padding"_L1, request.padding);
     request.allowGpu = reader.boolean("allow_gpu"_L1, request.allowGpu);
-    request.sandboxBookmarks = reader.strings("sandbox_bookmarks"_L1, QStringList());
 
     if (const auto id = reader.optionalString("job_id"_L1)) {
         request.jobId = QUuid::fromString(*id);

@@ -57,7 +57,6 @@ class AppController : public QObject
     // Preferences, which ignore invalid values and changes while a batch runs
     Q_PROPERTY(QUrl outputUrl READ outputUrl NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QString outputDirectory READ outputDirectory WRITE setOutputDirectory NOTIFY settingsChanged FINAL)
-    Q_PROPERTY(bool outputFolderOnly READ outputFolderOnly CONSTANT FINAL)
     Q_PROPERTY(double outputScale READ outputScale WRITE setOutputScale NOTIFY settingsChanged FINAL)
     Q_PROPERTY(int tileSize READ tileSize WRITE setTileSize NOTIFY settingsChanged FINAL)
     Q_PROPERTY(int padding READ padding WRITE setPadding NOTIFY settingsChanged FINAL)
@@ -101,7 +100,6 @@ public:
     [[nodiscard]] QUrl outputUrl() const;
     [[nodiscard]] QString outputDirectory() const;
     void setOutputDirectory(const QString &directory);
-    [[nodiscard]] bool outputFolderOnly() const;
     [[nodiscard]] double outputScale() const;
     void setOutputScale(double scale);
     [[nodiscard]] int tileSize() const;

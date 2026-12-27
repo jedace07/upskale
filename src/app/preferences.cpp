@@ -1,6 +1,5 @@
 #include "preferences.hpp"
 
-#include "common/macos_sandbox.hpp"
 #include "common/protocol.hpp"
 
 #include <QDir>
@@ -71,9 +70,6 @@ double storedNumber(const QSettings &store, QAnyStringView key, double fallback,
 
 QString loadOutputDirectory(const QSettings &store)
 {
-    if (usesMacosSandbox()) {
-        return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(u"Upscaled"_s);
-    }
     const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     return storedText(store, outputKey).value_or(QDir(pictures.isEmpty() ? QDir::homePath() : pictures).filePath(u"Upscaled"_s));
 }
@@ -145,9 +141,7 @@ bool Preferences::setPadding(int padding)
 
 void Preferences::save()
 {
-    if (!usesMacosSandbox()) {
-        m_store.setValue(outputKey, m_outputDirectory);
-    }
+    m_store.setValue(outputKey, m_outputDirectory);
     m_store.setValue(tileSizeKey, m_tileSize);
     m_store.setValue(paddingKey, m_padding);
     m_store.setValue(outputScaleKey, m_outputScale);

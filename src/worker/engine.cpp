@@ -3,16 +3,9 @@
 #include "common/translate.hpp"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QLoggingCategory>
 #include <QThread>
-
-#ifdef Q_OS_MACOS
-#include <QOperatingSystemVersion>
-#include <QSysInfo>
-#endif
 
 #include <gpu.h>
 #include <net.h>
@@ -39,32 +32,6 @@ constexpr int gpuTypeIntegrated = 1;
 constexpr int gpuTypeVirtual = 2;
 constexpr int gpuTypeCpu = 3;
 
-#ifdef Q_OS_MACOS
-// KosmicKrisp uses Metal 4, which Apple introduced in macOS 26 on Apple silicon
-constexpr int kosmicKrispMinVersion = 26;
-constexpr auto kosmicKrispLibrary = "libvulkan_kosmickrisp.dylib"_L1;
-
-// The Vulkan driver for every other Mac, bundled because macOS has no Vulkan loader
-constexpr auto moltenVkLibrary = "libMoltenVK.dylib"_L1;
-
-// Whether the environment picks the Vulkan driver itself
-bool driverOverridden()
-{
-    for (const char *variable : {"NCNN_VULKAN_DRIVER", "VK_ICD_FILENAMES", "VK_DRIVER_FILES"}) {
-        if (!qEnvironmentVariableIsEmpty(variable)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// A driver in Upskale.app/Contents/Frameworks, beside Contents/MacOS
-QString bundledDriver(QLatin1StringView library)
-{
-    return QDir(QCoreApplication::applicationDirPath()).filePath(u"../Frameworks/"_s + library);
-}
-#endif
-
 struct FileCloser {
     void operator()(std::FILE *file) const
     {
@@ -73,55 +40,9 @@ struct FileCloser {
 };
 using File = std::unique_ptr<std::FILE, FileCloser>;
 
-// Hand ncnn open files, since its own fopen cannot take every Windows path
 File openFile(const QString &path)
 {
-#ifdef Q_OS_WIN
-    return File(_wfopen(reinterpret_cast<const wchar_t *>(path.utf16()), L"rb"));
-#else
     return File(std::fopen(QFile::encodeName(path).constData(), "rb"));
-#endif
-}
-
-// A bundled or installed KosmicKrisp driver on Apple silicon macOS 26 and later
-std::optional<QString> kosmicKrispDriver()
-{
-#ifdef Q_OS_MACOS
-    if (QSysInfo::buildCpuArchitecture() != "arm64"_L1) {
-        return std::nullopt;
-    }
-
-    if (driverOverridden() || QOperatingSystemVersion::current().majorVersion() < kosmicKrispMinVersion) {
-        return std::nullopt;
-    }
-
-    // Bundled in Upskale.app/Contents/Frameworks beside Contents/MacOS, otherwise from
-    // the Vulkan SDK or Homebrew during development
-    QStringList candidates{bundledDriver(kosmicKrispLibrary)};
-    if (const QString sdk = qEnvironmentVariable("VULKAN_SDK"); !sdk.isEmpty()) {
-        candidates.append(sdk + u"/lib/"_s + kosmicKrispLibrary);
-    }
-    candidates.append(u"/opt/homebrew/lib/"_s + kosmicKrispLibrary);
-    candidates.append(u"/usr/local/lib/"_s + kosmicKrispLibrary);
-
-    for (const QString &candidate : std::as_const(candidates)) {
-        if (QFileInfo(candidate).isFile()) {
-            return candidate;
-        }
-    }
-#endif
-    return std::nullopt;
-}
-
-// A MoltenVK driver bundled in Upskale.app/Contents/Frameworks, if there is one
-std::optional<QString> moltenVkDriver()
-{
-#ifdef Q_OS_MACOS
-    if (const QString driver = bundledDriver(moltenVkLibrary); !driverOverridden() && QFileInfo(driver).isFile()) {
-        return driver;
-    }
-#endif
-    return std::nullopt;
 }
 
 struct GpuDevice {
@@ -173,18 +94,7 @@ struct Gpu {
 // Create a Vulkan instance and pick a hardware GPU on it, if there is one
 std::optional<Gpu> openGpu()
 {
-    if (const auto driver = kosmicKrispDriver()) {
-        qCInfo(lcEngine) << "Trying the KosmicKrisp Vulkan driver:" << *driver;
-        if (auto instance = GpuInstance::create(driver)) {
-            if (const auto device = pickGpuDevice()) {
-                return Gpu{.instance = std::move(*instance), .backend = vulkanBackend(*device)};
-            }
-        }
-        qCInfo(lcEngine) << "KosmicKrisp is unavailable, falling back to the default Vulkan driver";
-    }
-
-    // ncnn loads the system's Vulkan loader unless it is given a driver
-    auto instance = GpuInstance::create(moltenVkDriver());
+    auto instance = GpuInstance::create();
     if (!instance) {
         return std::nullopt;
     }
@@ -217,10 +127,9 @@ QString runtimeDescription()
     return u"ncnn %1, linked into %2"_s.arg(QLatin1StringView(NCNN_VERSION_STRING), QCoreApplication::applicationFilePath());
 }
 
-std::optional<GpuInstance> GpuInstance::create(const std::optional<QString> &driver)
+std::optional<GpuInstance> GpuInstance::create()
 {
-    const QByteArray path = driver ? QFile::encodeName(*driver) : QByteArray();
-    if (ncnn::create_gpu_instance(driver ? path.constData() : nullptr) != 0) {
+    if (ncnn::create_gpu_instance() != 0) {
         return std::nullopt;
     }
     return GpuInstance();

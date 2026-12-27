@@ -20,21 +20,15 @@ target_compile_definitions(upskale_options INTERFACE
 
 option(UPSKALE_WERROR "Treat compiler warnings as errors" OFF)
 
-if(MSVC)
-    target_compile_options(upskale_options INTERFACE /W4 /permissive- /utf-8 /Zc:__cplusplus)
-    if(UPSKALE_WERROR)
-        target_compile_options(upskale_options INTERFACE /WX)
-    endif()
-else()
-    target_compile_options(upskale_options INTERFACE
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wshadow
-        -Wnon-virtual-dtor
-        -Woverloaded-virtual
-    )
-    if(UPSKALE_WERROR)
-        target_compile_options(upskale_options INTERFACE -Werror)
-    endif()
+target_compile_options(upskale_options INTERFACE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wshadow
+    -Wnon-virtual-dtor
+    -Woverloaded-virtual
+)
+
+if(UPSKALE_WERROR)
+    target_compile_options(upskale_options INTERFACE -Werror)
 endif()

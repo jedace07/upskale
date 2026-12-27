@@ -1,7 +1,6 @@
 # ncnn for the worker. An installed ncnn wins, such as the Flatpak's ncnn module, and
 # otherwise the pinned release is built from source with Vulkan, which needs network
-# access the first time. Windows and macOS always build it from source, so every
-# platform runs the same ncnn with the same options
+# access the first time
 
 set(UPSKALE_NCNN_VERSION 20261020)
 set(UPSKALE_NCNN_SHA256 699d9acc67489eee0993a551ca1ebc247bbf0f4e33babe1dec810e6a9a52b988)
@@ -32,12 +31,6 @@ set(NCNN_BUILD_BENCHMARK OFF CACHE BOOL "" FORCE)
 set(NCNN_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(NCNN_PYTHON OFF CACHE BOOL "" FORCE)
 
-# Apple's compiler has no OpenMP runtime, so ncnn brings its own instead of running the
-# CPU on one thread
-if(APPLE)
-    set(NCNN_SIMPLEOMP ON CACHE BOOL "" FORCE)
-endif()
-
 include(FetchContent)
 FetchContent_Declare(ncnn
     URL https://github.com/Tencent/ncnn/releases/download/${UPSKALE_NCNN_VERSION}/ncnn-${UPSKALE_NCNN_VERSION}-full-source.zip
@@ -51,7 +44,7 @@ FetchContent_Declare(ncnn
 get_directory_property(_upskale_compile_options COMPILE_OPTIONS)
 set(_upskale_automoc ${CMAKE_AUTOMOC})
 set(CMAKE_AUTOMOC OFF)
-add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/w> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>)
+add_compile_options(-w)
 FetchContent_MakeAvailable(ncnn)
 set(CMAKE_AUTOMOC ${_upskale_automoc})
 set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_upskale_compile_options}")

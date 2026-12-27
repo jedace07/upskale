@@ -20,12 +20,6 @@ are in `glslang/`. Sources:
 - https://github.com/Tencent/ncnn
 - https://github.com/KhronosGroup/glslang
 
-The fallback icons compiled into the app come from KDE's Breeze icon theme,
-copyright Uri Herrera and other contributors, and are licensed under the GNU Lesser
-General Public License version 3 or later; its text is in `Qt/`.
-`Breeze/COPYING-ICONS` is the theme's notice. Source:
-https://invent.kde.org/frameworks/breeze-icons
-
 The Qt license texts are from the SPDX license list v3.27.0:
 https://github.com/spdx/license-list-data/tree/v3.27.0/text
 
