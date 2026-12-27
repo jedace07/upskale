@@ -273,8 +273,14 @@ void AppController::addUrls(const QVariantList &urls)
 void AppController::addDrop(const QVariantList &urls, const QString &transfer)
 {
     QStringList paths = localPaths(urls);
-    if (paths.isEmpty()) {
-        paths = retrieveFiles(transfer);
+    // Inside a tighter sandbox a drop can carry unreachable host paths alongside a portal key
+    const bool accessible = std::ranges::any_of(paths, [](const QString &path) {
+        return QFileInfo::exists(path);
+    });
+    if (!accessible && !transfer.isEmpty()) {
+        if (QStringList transferred = retrieveFiles(transfer); !transferred.isEmpty()) {
+            paths = std::move(transferred);
+        }
     }
     addPaths(paths);
 }

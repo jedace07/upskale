@@ -9,12 +9,8 @@ finish-args:
   - --socket=fallback-x11
   - --share=ipc
   - --device=dri
-  # Files dragged in from a file manager arrive as plain host paths, so images and
-  # output folders in the home folder and on external drives need direct access
-  - --filesystem=home
-  - --filesystem=/media
-  - --filesystem=/run/media
-  - --filesystem=/mnt
+  # The default output folder lives in Pictures; files and folders elsewhere use portals
+  - --filesystem=xdg-pictures:create
 
 cleanup:
   - /include
