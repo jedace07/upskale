@@ -49,7 +49,7 @@ bool isSupportedImage(const QFileInfo &info)
 // An absolute path with a leading ~ expanded and symbolic links resolved where it exists
 QString resolvePath(const QString &path)
 {
-    QString expanded = path;
+    QString expanded = path.trimmed();
     if (expanded == u'~' || expanded.startsWith("~/"_L1)) {
         expanded.replace(0, 1, QDir::homePath());
     }
@@ -274,7 +274,7 @@ void AppController::addDrop(const QVariantList &urls, const QString &transfer)
 {
     QStringList paths = localPaths(urls);
     // Inside a tighter sandbox a drop can carry unreachable host paths alongside a portal key
-    const bool accessible = std::ranges::any_of(paths, [](const QString &path) {
+    const bool accessible = !paths.isEmpty() && std::ranges::all_of(paths, [](const QString &path) {
         return QFileInfo::exists(path);
     });
     if (!accessible && !transfer.isEmpty()) {
@@ -313,8 +313,10 @@ void AppController::addPaths(const QStringList &paths)
     }
 
     // A drop the app cannot read would otherwise do nothing at all
-    if (!paths.isEmpty() && images.isEmpty()) {
-        reportError(tr("No supported images were found."));
+    if (images.isEmpty()) {
+        if (!paths.isEmpty()) {
+            reportError(tr("No supported images were found."));
+        }
         return;
     }
 

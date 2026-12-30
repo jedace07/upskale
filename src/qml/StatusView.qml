@@ -7,21 +7,29 @@ import Upskale
 // Batch status and the commands that run it
 RowLayout {
     id: root
+
     required property AppController controller
     required property AppActions actions
+
     spacing: Kirigami.Units.largeSpacing
+
     ColumnLayout {
         Layout.fillWidth: true
         spacing: Kirigami.Units.smallSpacing
+
         QQC2.Label {
             Layout.fillWidth: true
             text: root.controller.statusText
-            color: root.controller.hasError ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+            color:
+                root.controller.hasError
+                    ? Kirigami.Theme.negativeTextColor
+                    : Kirigami.Theme.textColor
             wrapMode: Text.WordWrap
             maximumLineCount: 3
             elide: Text.ElideRight
             Accessible.role: Accessible.StaticText
         }
+
         QQC2.Label {
             Layout.fillWidth: true
             visible: root.controller.cpuOnly && root.controller.outputScale > 1
@@ -30,6 +38,7 @@ RowLayout {
             font: Kirigami.Theme.smallFont
             wrapMode: Text.WordWrap
         }
+
         QQC2.ProgressBar {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 22
@@ -39,16 +48,19 @@ RowLayout {
             Accessible.name: qsTr("Batch progress")
         }
     }
+
     QQC2.ToolButton {
         action: root.actions.openOutput
         display: QQC2.AbstractButton.IconOnly
         QQC2.ToolTip.text: text
         QQC2.ToolTip.visible: hovered
     }
+
     QQC2.Button {
         action: root.actions.cancel
         visible: root.controller.busy
     }
+
     QQC2.Button {
         objectName: "upscaleButton"
         action: root.actions.start

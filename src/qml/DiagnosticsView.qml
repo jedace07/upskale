@@ -6,6 +6,7 @@ import Upskale
 // The worker's log shown inside the diagnostics dialog
 QQC2.TextArea {
     required property AppController controller
+
     text: controller.diagnostics || qsTr("No diagnostics yet.")
     readOnly: true
     selectByMouse: true

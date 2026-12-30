@@ -109,6 +109,17 @@ jobs:
           repo-dir: flatpak-repo
           artifact-name: flatpak-x86_64
 
+      - name: Package FlatPark tarball
+        run: >-
+          tar --owner=0 --group=0 --numeric-owner -C flatpak-build/files
+          -czf upskale-linux-x86_64-flatpark.tar.gz bin share/upskale share/licenses
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpark-x86_64
+          path: upskale-linux-x86_64-flatpark.tar.gz
+          if-no-files-found: error
+
       # Runs on the KDE Platform the app ships with, checking QML loading and the bundled model
       - name: Smoke test the Flatpak
         run: |

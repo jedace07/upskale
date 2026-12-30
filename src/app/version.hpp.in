@@ -4,6 +4,7 @@
 
 namespace Upskale
 {
-// Filled in by CMake from the project version
+// Filled in by CMake from the project configuration
+inline constexpr QLatin1StringView applicationId{"@UPSKALE_APP_ID@"};
 inline constexpr QLatin1StringView applicationVersion{"@UPSKALE_VERSION@"};
 }

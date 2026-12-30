@@ -27,7 +27,7 @@ public:
     [[nodiscard]] int padding() const;
     bool setPadding(int padding);
 
-    // Write every preference back, except a sandboxed output folder, which is fixed
+    // Write every preference back to the store
     void save();
 
 private:

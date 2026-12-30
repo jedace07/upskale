@@ -7,7 +7,7 @@
   <name>Upskale</name>
   <summary>Upscale and resize images locally</summary>
   <developer id="io.github.jedace07">
-    <name>jedace07</name>
+    <name>Jed</name>
   </developer>
 
   <description>
@@ -58,6 +58,10 @@
   </supports>
 
   <releases>
-    <release version="0.1.0" date="2026-12-14" type="stable"/>
+    <release version="0.1.0" date="2026-12-30" type="stable">
+      <description>
+        <p>First release</p>
+      </description>
+    </release>
   </releases>
 </component>

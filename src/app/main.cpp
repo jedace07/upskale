@@ -38,9 +38,11 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName(u"Upskale"_s);
     QApplication::setApplicationDisplayName(u"Upskale"_s);
     QApplication::setApplicationVersion(Upskale::applicationVersion);
+    QGuiApplication::setDesktopFileName(Upskale::applicationId);
 
     const QStyleHints *hints = QGuiApplication::styleHints();
     updateFallbackIconTheme(hints->colorScheme());
+    QApplication::setWindowIcon(QIcon::fromTheme(Upskale::applicationId));
     QObject::connect(hints, &QStyleHints::colorSchemeChanged, &app, &updateFallbackIconTheme);
 
     QImageReader::setAllocationLimit(allocationLimitMiB);
